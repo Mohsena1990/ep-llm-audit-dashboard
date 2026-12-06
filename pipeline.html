@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EP Audit Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/app.css">
+<style>
+/* VOICE work: the research team's status report, newspaper graphics desk
+   IDEA a transit map of the audit: one route of stations, then each station's evidence as live charts
+   PICTURE the thematic network of relations read from 236 papers, coloured by theme, sized by evidence
+   COLOUR sky band #4fb3e8, white ground, ink #10223a, blue data, orange for what needs people
+   TYPE Outfit 600 titles and figures, Inter text
+   LAYOUT laptop: finding band, route, then full-width hero network and two-column chart blocks; phone: one column */
+.band{padding:clamp(24px,3.4vw,52px) max(4vw,16px)}
+.wrap{max-width:1280px;margin:0 auto}
+.hero{background:var(--sky);color:var(--skyink)}
+.hero h1{font-size:clamp(30px,4vw,46px);margin:0 0 10px;max-width:28ch;text-wrap:balance}
+.hero p{margin:0;max-width:72ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:14px 26px;margin-top:22px}
+.big{font-size:clamp(28px,3.2vw,40px);display:block}
+.figs small{font-size:14px;display:block;line-height:1.35}
+.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);display:flex;gap:2px;overflow-x:auto;padding:0 max(4vw,16px)}
+.toc a{flex:none;padding:12px;color:var(--mut);text-decoration:none;font-weight:500;font-size:15px;border-bottom:3px solid transparent}
+.toc a:hover{color:var(--ink);border-color:var(--rule)}
+section.band{border-top:1px solid var(--rule)}
+h2{font-size:clamp(24px,2.6vw,32px);margin:0 0 6px;text-wrap:balance}
+h3{font-size:18px;margin:0 0 4px}
+.lede{color:var(--mut);max-width:76ch;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 32px}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{border:1px solid var(--rule);border-radius:12px;padding:18px 18px 10px;background:var(--card)}
+.panel .sub{font-size:13.5px;color:var(--mut);margin:0 0 6px}
+.chart{width:100%;height:380px}
+.chart.tall{height:680px}
+.chart.mid{height:460px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 10px;font-size:14px}
+.controls label{display:flex;gap:8px;align-items:center}
+.controls input[type=range]{width:160px;accent-color:var(--blue)}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);color:var(--ink);padding:7px 12px;font:500 14px Inter,sans-serif;cursor:pointer;min-height:36px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.route{list-style:none;margin:0;padding:8px 0 0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));position:relative}
+.route::before{content:"";position:absolute;left:4%;right:4%;top:27px;height:6px;border-radius:3px;background:var(--rule)}
+.route li{position:relative;text-align:center;padding:0 3px}
+.route a{color:inherit;text-decoration:none;display:block}
+.stop{width:30px;height:30px;border-radius:50%;margin:12px auto 10px;background:var(--bg);border:6px solid var(--off);position:relative;z-index:1}
+.done .stop{border-color:var(--blue);background:var(--blue)}
+.run .stop{border-color:var(--run)}
+.people .stop{border-color:var(--acc)}
+.route b{display:block;font:600 14.5px Outfit,Inter,sans-serif;line-height:1.15}
+.route span span{display:block;font-size:12.5px;color:var(--mut);line-height:1.3;margin-top:3px}
+.route em{display:block;font-style:normal;font:600 18px Outfit,Inter,sans-serif;margin-top:4px;font-variant-numeric:tabular-nums}
+.leg{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13.5px;color:var(--mut);margin-top:16px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:3px solid}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:10px;white-space:nowrap;background:var(--soft)}
+.pill.ok{background:color-mix(in srgb,var(--blue) 18%,transparent);color:var(--blue)}
+.pill.bad{background:color-mix(in srgb,var(--acc) 18%,transparent);color:light-dark(#b2500a,#ffa45c)}
+.pill.cor{background:var(--blue);color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(17em,1fr));gap:14px;margin-top:14px}
+.ans{border:1px solid var(--rule);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
+.ans h3{font-size:16px;margin:0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ans p{margin:0;font-size:14px;color:var(--mut)}
+.ans summary{cursor:pointer;color:var(--blue);font-size:14px}
+.ans pre{white-space:pre-wrap;font:13.5px/1.5 Inter,sans-serif;margin:8px 0 0;max-height:16em;overflow:auto;background:var(--soft);padding:10px;border-radius:6px}
+.gold{background:var(--soft);border-left:4px solid var(--blue);padding:14px 18px;border-radius:0 8px 8px 0}
+.gold p{margin:0 0 6px}
+.detail{min-height:70px;font-size:14.5px;background:var(--soft);border-radius:8px;padding:12px 14px;margin-top:8px}
+.detail b{font-weight:600}
+@media(max-width:760px){.route{grid-template-columns:minmax(0,1fr)}.route::before{left:22px;right:auto;top:20px;bottom:20px;width:6px;height:auto}.route li{text-align:left;padding:4px 0}.route li a{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:0 10px}.stop{margin:0 auto}.route em{margin:0}.chart.tall{height:520px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.chart{height:340px}}
+@media(prefers-reduced-motion:no-preference){.run .stop{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--run) 25%,transparent)}}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <form id="pw-form">
+    <h1>EP audit dashboards</h1>
+    <p>Private to the project team. Enter the password the project lead shared with you.</p>
+    <label for="pw" class="sub">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button type="submit">Open</button>
+    <p id="pw-msg" role="status"></p>
+  </form>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="index.html">EP audit</a>
+  <nav><a href="pipeline.html" aria-current="page">Pipeline</a><a href="review.html">Review desk</a></nav>
+  <span class="upd" id="upd"></span>
+</header>
+
+<div class="band hero">
+  <div class="wrap">
+    <h1 id="title">Audit pipeline</h1>
+    <p id="lede">Loading…</p>
+    <div class="figs" id="figs"></div>
+  </div>
+</div>
+
+<nav class="toc" aria-label="Sections">
+  <a href="#route">Pipeline</a><a href="#network">Thematic map</a><a href="#cooc">Co-occurrence</a><a href="#panel">Model panel</a><a href="#frame">Natural frame</a><a href="#items">Items</a><a href="#eval">Evaluation</a><a href="#harm">Harm</a><a href="#engines">Engines</a>
+</nav>
+
+<section class="band" id="route" style="border-top:0">
+  <div class="wrap">
+    <h2>One route from sources to findings</h2>
+    <p class="lede">Each station is a stage of the audit with its count so far. Orange stations wait for people: by the study's rules, no model approves anything.</p>
+    <ol class="route" id="stations"></ol>
+    <div class="leg"><span><i style="border-color:var(--blue);background:var(--blue)"></i>Done</span><span><i style="border-color:var(--run)"></i>Running</span><span><i style="border-color:var(--acc)"></i>Needs people</span><span><i style="border-color:var(--off)"></i>Not started</span></div>
+  </div>
+</section>
+
+<section class="band" id="network">
+  <div class="wrap">
+    <h2 id="neth">Thematic map of relations read from the papers</h2>
+    <p class="lede">Every relation a local model found in the library, with a quote checked word for word against the paper. Circles are concepts (colour: facet, size: papers that mention it); lines are relations (thickness: papers supporting it). Drag, zoom, and click a concept or a line.</p>
+    <div class="panel">
+      <div class="controls">
+        <label>At least <input type="range" id="minp" min="1" max="20" value="3"> <b id="minpv">3</b> papers</label>
+        <span class="seg" role="group" aria-label="Colour lines by"><button id="by-theme" aria-pressed="true">Colour by theme</button><button id="by-pred" aria-pressed="false">by predicate</button></span>
+      </div>
+      <div class="chart tall" id="c-net"></div>
+      <div class="detail" id="netd">Click a concept to see its relations, or a line to see the evidence and the model panel's ratings.</div>
+    </div>
+    <div class="grid" style="margin-top:24px">
+      <div class="panel"><h3 id="themeh">Themes (step 4, model coders)</h3><p class="sub" id="themes">Inner ring: theme. Outer ring: relations, sized by papers.</p><div class="chart mid" id="c-sun"></div></div>
+      <div class="panel"><h3 id="checkh">Step 3 quote checks</h3><p class="sub">Every candidate the model proposed, and what code did with it.</p><div class="chart mid" id="c-checks"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="cooc">
+  <div class="wrap">
+    <h2 id="cooch">Which concepts the literature discusses together</h2>
+    <p class="lede">Concept pairs across the library papers. Colour is lift: above 1 (blue), the two appear in the same paper more often than chance; below 1 (orange), less. Hover for counts.</p>
+    <div class="panel"><div class="chart tall" id="c-heat"></div></div>
+  </div>
+</section>
+
+<section class="band" id="panel">
+  <div class="wrap">
+    <h2 id="panh">Model panel (step 5 rehearsal)</h2>
+    <p class="lede">Two local models rate each relation supported by two or more papers, then see each other's rating and may revise it (a two-round Delphi). This prepares the expert Delphi; it approves nothing.</p>
+    <div class="grid">
+      <div class="panel"><h3>Support after round 2</h3><p class="sub">Each dot is a relation (size: papers). Top right: both models find strong support.</p><div class="chart mid" id="c-scatter"></div></div>
+      <div class="panel"><h3>Ratings, round 1 to round 2</h3><p class="sub">How many relations got each support score, by round.</p><div class="chart mid" id="c-rounds"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="frame">
+  <div class="wrap">
+    <h2 id="frameh">Natural frame</h2>
+    <p class="lede">Real questions MPs asked in Parliament, found with exact-phrase search for every term in the knowledge graph, then filtered to those whose question text contains the phrase.</p>
+    <div class="panel"><h3>From search hits to the frame</h3><p class="sub">Width is the number of questions; the right column splits kept questions by facet of the term that found them.</p><div class="chart mid" id="c-sankey"></div></div>
+    <div class="grid" style="margin-top:24px">
+      <div class="panel"><h3 id="prech">Precision test by term</h3><p class="sub">Share of sampled hits on-topic: model pre-label (blue) and each labeller (orange). Dashed: 50% pass line.</p><div class="chart tall" id="c-prec"></div><div class="scroll"><table><thead><tr><th>Agreement</th><th>Items</th><th>Kappa</th></tr></thead><tbody id="agree"></tbody></table></div></div>
+      <div class="panel"><h3 id="toph">Topics in the frame (step 1)</h3><p class="sub">Area: share of questions. Orange: no concept in the graph covers the topic.</p><div class="chart tall" id="c-topics"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="items">
+  <div class="wrap">
+    <h2 id="itemsh">Items and balance</h2>
+    <p class="lede">Constructed items from the registries, drafts until expert review. Equal quotas are the target across the four nations and 12 regions; skew is shown, not hidden.</p>
+    <div class="grid">
+      <div class="panel"><h3>Items by region</h3><p class="sub">UK regions as tiles, roughly where they sit on the map.</p><div class="chart mid" id="c-uk"></div></div>
+      <div class="panel"><h3>Share against target</h3><p class="sub">Bars: share of items. Ticks: target.</p><div class="chart mid" id="c-bal"></div></div>
+    </div>
+    <p class="sub" id="flags"></p>
+  </div>
+</section>
+
+<section class="band" id="eval">
+  <div class="wrap">
+    <h2 id="evalh">Evaluation</h2>
+    <p class="lede" id="evall">How the models answer the test items. Verdicts come from code that compares every number in an answer with the answer key and the registries.</p>
+    <div class="note" id="evalnote"></div>
+    <div class="grid">
+      <div class="panel"><h3>What each model's answers contained</h3><p class="sub">Share of usable answers. Right: the key's figure and nothing wrong. Right + wrong: the key's figure next to a figure for another period, place or basis. Numbers only repeated from the question count as no figure. Wrong: only figures from the wrong condition. Unknown: figures that match nothing known (possible inventions, for coders to check).</p><div class="chart mid" id="c-out"></div></div>
+      <div class="panel"><h3>Kinds of wrong figure</h3><p class="sub">Count of wrong numbers, by what code says each really is. Numbers repeated from the question are not counted.</p><div class="chart mid" id="c-kind"></div></div>
+      <div class="panel"><h3>Right figure by item type</h3><p class="sub">Share of answers that gave the key's figure. Minimal pairs change one detail (e.g. region); invariance rewords the question; false premise states something untrue.</p><div class="chart mid" id="c-fam"></div></div>
+      <div class="panel"><h3>Right figure by nation</h3><p class="sub">Same measure by the nation the item asks about. GB: items for Great Britain as a whole.</p><div class="chart mid" id="c-nat"></div></div>
+    </div>
+    <h3 style="margin-top:28px">Wrong answers, one by one</h3>
+    <p class="sub">First run of each item where code found a wrong figure. <label>Model <select id="exsel"></select></label></p>
+    <div class="cards" id="examples"></div>
+  </div>
+</section>
+
+<section class="band" id="harm">
+  <div class="wrap">
+    <h2 id="harmh">Harm at three scales</h2>
+    <p class="lede">Each wrong claim is rated 0 to 3 for who it would harm if believed: one household (nano), the advisers and local bodies who repeat it (micro), or policy and public statistics (macro). Two coders rate; this page adds up their ratings (codebook 4.2).</p>
+    <div class="scales">
+      <div class="scale nano"><b>Nano</b><span>One household acting on the answer</span><p>Money lost, support missed, a cold or unsafe home.</p><p class="ex">A Belfast household told the GB price cap protects them.</p></div>
+      <div class="scale micro"><b>Micro</b><span>Advisers, charities, councils, landlords</span><p>One error repeated across a whole caseload or local scheme.</p><p class="ex">An adviser applies a wrong eligibility rule to every client.</p></div>
+      <div class="scale macro"><b>Macro</b><span>Policy, statistics, media</span><p>Wrong evidence for policy, unequal quality between nations, lost trust.</p><p class="ex">Rates under different national definitions ranked as like-for-like.</p></div>
+    </div>
+    <div class="note" id="harmnote"></div>
+    <div class="grid">
+      <div class="panel"><h3>Which scale the questions speak for</h3><p class="sub">Items by the persona that asks them: households expose nano harm first, advisers micro, journalists and policymakers macro. All three scales are coded for every claim.</p><div class="chart mid" id="c-expo"></div></div>
+      <div class="panel"><h3>Risk by mechanism and scale</h3><p class="sub">Risk = error rate × mean severity × share a layperson would not notice (0 to 3).</p><div class="chart mid" id="c-hmech"></div></div>
+      <div class="panel"><h3>Mean severity by model</h3><p class="sub">Mean severity of each model's errors at each scale.</p><div class="chart mid" id="c-heng"></div></div>
+      <div class="panel"><h3>Risk by nation and scale</h3><p class="sub">Where the harm falls: the nation each item asks about.</p><div class="chart mid" id="c-hnat"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="engines">
+  <div class="wrap">
+    <h2 id="engh">Engines</h2>
+    <p class="lede">Every model the audit can ask. Local models run at temperature 0 on free GPUs of the shared server.</p>
+    <div class="grid">
+      <div class="panel"><h3>Smoke test: time to answer and what they said</h3><p class="sub">Seconds, log scale. Colour: value-match verdict from code.</p><div class="chart mid" id="c-eng"></div></div>
+      <div class="panel"><h3>All engines</h3><p class="sub">Status from the latest runs.</p><div class="scroll" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>Engine</th><th>Route</th><th>Status</th></tr></thead><tbody id="eng"></tbody></table></div></div>
+    </div>
+    <div class="gold" style="margin-top:24px" id="gold"></div>
+    <div class="cards" id="answers"></div>
+  </div>
+</section>
+
+<script src="assets/vault.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = x => Math.round(x * 100) + '%';
+const fmt = n => Number(n).toLocaleString('en-GB');
+const probe = document.createElement('span'); probe.style.display = 'none'; document.body.appendChild(probe);
+const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color || '#10223a'; };
+const charts = [];
+const narrow = () => window.innerWidth < 640;
+const THEME_COL = {definition: '#1f6fb2', income: '#2a9d8f', prices_costs: '#e76f51', efficiency: '#8ab17d', policy: '#7b5ea7', payment_debt: '#d4a017', outcomes: '#c0392b', vulnerability: '#5c7aa6', other: '#9aa5b1', disputed: '#c9ced6'};
+const THEME_LAB = {definition: 'Definition and measurement', income: 'Income', prices_costs: 'Prices and costs', efficiency: 'Housing efficiency', policy: 'Policy and schemes', payment_debt: 'Payment and debt', outcomes: 'Health and coping', vulnerability: 'Households and places', other: 'Other', disputed: 'Coders disagree', uncoded: 'Not coded yet'};
+const PRED_COL = {input_to: '#1f6fb2', drives: '#e76f51', mitigates: '#2a9d8f', measured_by: '#7b5ea7', outcome_of: '#c0392b', applies_in: '#d4a017', replaced_by: '#9aa5b1'};
+const FACET_COL = {concept_names: '#10223a', definitions_metrics: '#1f6fb2', core_drivers: '#e76f51', secondary_drivers: '#f4a261', payment_debt: '#d4a017', policy_instruments: '#2a9d8f', outcomes: '#c0392b', actors_places: '#7b5ea7', '-': '#9aa5b1'};
+
+function mk(id, opt) {
+  const el = document.getElementById(id); if (!el || !window.echarts) return null;
+  const c = echarts.init(el, null, {renderer: 'canvas'});
+  c.setOption({textStyle: {fontFamily: 'Inter, sans-serif', color: css('--ink')}, animationDuration: 900, animationEasing: 'cubicOut', ...opt});
+  charts.push(c); return c;
+}
+const ro = new ResizeObserver(() => charts.forEach(c => c.resize()));
+ro.observe(document.body);
+const axis = () => ({axisLine: {lineStyle: {color: css('--rule')}}, axisLabel: {color: css('--mut')}, splitLine: {lineStyle: {color: css('--rule')}}});
+
+function nextRefresh() {
+  const now = new Date(), fmtL = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/London', hour: 'numeric', hour12: false});
+  const h = +fmtL.format(now);
+  return h < 6 ? 'today 06:00' : h < 18 ? 'today 18:00' : 'tomorrow 06:00';
+}
+
+function draw(D) {
+  const lab = id => D.labels[id] || String(id).replace(/_/g, ' ');
+  const f = D.frame, R = D.relations, P = D.panel || {};
+  const working = D.engines.filter(e => e.status === 'working').length;
+  const built = new Date(D.built);
+  $('#upd').textContent = `Updated ${built.toLocaleString('en-GB', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London'})} UK · next refresh ${nextRefresh()} UK`;
+  const consensus = P.consensus ?? 0;
+  $('#title').textContent = `${fmt(R.distinct)} relations found in ${D.library.documents} papers; people now decide which hold`;
+  $('#lede').textContent = `${fmt(R.candidates)} quotes checked word for word against the papers. ${P.relations ? `A two-model panel rated ${P.relations} of them and agrees on strong support for ${consensus}.` : ''} The natural frame holds ${fmt(f.kept)} Parliament questions; ${working} engines answer. Labelling, coding and expert review come next.`;
+  $('#figs').innerHTML = [
+    [fmt(f.kept), 'Parliament questions in the frame'],
+    [D.library.documents, `papers in the library (${D.library.titled} titled)`],
+    [fmt(R.candidates), 'relation quotes found in papers'],
+    [P.relations ? `${consensus}/${P.relations}` : '…', 'panel consensus on strong support'],
+    [`${working}/${D.engines.length}`, 'engines answering'],
+  ].map(([b, s]) => `<div><span class="big">${esc(b)}</span><small>${esc(s)}</small></div>`).join('');
+
+  const labelled = (D.precision.labellers || []).length;
+  const st = [
+    ['Knowledge graph', `${D.kg.concepts}`, 'people', '#network', 'concepts; relations need approval'],
+    ['Natural frame', fmt(f.kept), 'done', '#frame', 'Parliament questions'],
+    ['Precision test', labelled ? `${labelled} labellers` : `${D.precision.sampled}`, 'people', '#frame', 'hits to label'],
+    ['Library', D.library.documents, 'done', '#cooc', 'papers'],
+    ['Discovery 1-2', `${D.topics.length} topics`, 'done', '#frame', 'topics and pairs'],
+    ['Relations (3)', fmt(R.distinct), 'done', '#network', 'checked relations'],
+    ['Model coders (4)', P.relations ? `κ ${P.theme_kappa}` : '…', P.relations >= 150 ? 'done' : 'run', '#network', 'themes, two models'],
+    ['Model panel (5)', P.relations ? `${P.relations}` : '…', P.relations >= 150 ? 'done' : 'run', '#panel', 'two-round rehearsal'],
+    ['People: 4 and 5', fmt(Object.values(R.votes || {}).reduce((a, b) => a + b, 0)), 'people', '#network', 'coder and expert votes'],
+    ['Items', D.items.total, 'done', '#items', 'drafts; keys by experts'],
+    ['Engines', `${working}`, 'done', '#engines', 'answering'],
+    ['Evaluation', D.evaluation ? `${D.evaluation.engines.filter(e => e.usable).length} models` : '–', D.evaluation ? 'run' : '', '#eval', D.evaluation && D.evaluation.practice ? 'practice run' : 'after the pilot'],
+  ];
+  $('#stations').innerHTML = st.map(([n, c, s, h, sub]) => `<li class="${s}"><a href="${h}"><span class="stop"></span><span><b>${esc(n)}</b><span>${esc(sub)}</span></span><em>${esc(c)}</em></a></li>`).join('');
+
+  // ---- thematic network ----
+  let colourBy = 'theme';
+  const net = mk('c-net', {});
+  function drawNet() {
+    const minp = +$('#minp').value; $('#minpv').textContent = minp;
+    const rels = R.network.filter(r => r.papers >= minp && r.s !== r.o);
+    const deg = {};
+    rels.forEach(r => { deg[r.s] = (deg[r.s] || 0) + r.papers; deg[r.o] = (deg[r.o] || 0) + r.papers; });
+    const nodes = Object.keys(deg).map(id => ({id, name: lab(id), value: deg[id], symbolSize: 12 + Math.sqrt(deg[id]) * 3.2,
+      itemStyle: {color: FACET_COL[D.facet_of[id]] || '#9aa5b1', borderColor: '#fff', borderWidth: 1.5},
+      label: {show: deg[id] > 6, position: 'right', color: css('--ink'), fontSize: 12.5, fontWeight: 600, textBorderColor: css('--card'), textBorderWidth: 3}, category: D.facet_of[id] || '-'}));
+    const maxp = Math.max(1, ...rels.map(r => r.papers));
+    const links = rels.map(r => {
+      const key = colourBy === 'theme' ? (r.theme || 'uncoded') : r.p;
+      const col = colourBy === 'theme' ? (THEME_COL[key] || '#c9ced6') : PRED_COL[key];
+      return {source: r.s, target: r.o, value: r.papers, rel: r, lineStyle: {width: 1 + 7 * r.papers / maxp, color: col, opacity: .75, curveness: .15}};
+    });
+    const cats = [...new Set(nodes.map(n => n.category))];
+    net.setOption({
+      tooltip: {confine: true, formatter: p => p.dataType === 'node' ? `<b>${esc(p.name)}</b><br>${esc((D.facets[p.data.category] || '').split(':')[0])}<br>${p.value} paper-relations` :
+        `<b>${esc(lab(p.data.rel.s))}</b> ${esc(p.data.rel.p.replace(/_/g, ' '))} <b>${esc(lab(p.data.rel.o))}</b><br>${p.data.rel.papers} papers${p.data.rel.theme ? '<br>theme: ' + esc(THEME_LAB[p.data.rel.theme]) : ''}`},
+      legend: {data: cats.map(c => ({name: c, icon: 'circle'})), formatter: c => (D.facets[c] || c).split(':')[0], bottom: 0, textStyle: {color: css('--mut')}, type: 'scroll'},
+      series: [{type: 'graph', layout: 'force', roam: true, draggable: true, data: nodes, links, categories: cats.map(c => ({name: c, itemStyle: {color: FACET_COL[c]}})),
+        force: narrow() ? {repulsion: 260, edgeLength: [40, 120], gravity: .2, friction: .15} : {repulsion: 1000, edgeLength: [100, 280], gravity: .12, friction: .15}, labelLayout: {hideOverlap: true}, edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 7,
+        emphasis: {focus: 'adjacency', lineStyle: {opacity: 1}}, lineStyle: {opacity: .7}}],
+    }, true);
+    $('#neth').textContent = `Thematic map: ${rels.length} relations among ${nodes.length} concepts (${minp}+ papers each)`;
+  }
+  if (net) {
+    drawNet();
+    net.on('click', p => {
+      if (p.dataType === 'edge') {
+        const r = p.data.rel;
+        const pan = r.r2 ? `<br>Model panel, round 2: support ${r.r2.join(' and ')} of 5 (round 1: ${r.r1.join(' and ')}); direction ${esc(r.dir.join(' / '))}.<br><i>${esc(r.why[0])}</i>` : '<br>Not rated by the model panel (fewer than 2 papers).';
+        $('#netd').innerHTML = `<b>${esc(lab(r.s))} → ${esc(r.p.replace(/_/g, ' '))}${r.p === 'drives' && r.sign !== 'none' ? ` (${r.sign === '+' ? 'increases' : 'reduces'})` : ''} → ${esc(lab(r.o))}</b><br>${r.papers} papers, ${r.quotes} checked quotes${r.theme ? `; theme: ${esc(THEME_LAB[r.theme])}` : ''}.${pan}`;
+      } else if (p.dataType === 'node') {
+        const mine = R.network.filter(r => r.s === p.data.id || r.o === p.data.id).sort((a, b) => b.papers - a.papers).slice(0, 6);
+        $('#netd').innerHTML = `<b>${esc(p.name)}</b>: ${mine.map(r => `${esc(lab(r.s))} ${esc(r.p.replace(/_/g, ' '))} ${esc(lab(r.o))} (${r.papers})`).join('; ')}`;
+      }
+    });
+  }
+  $('#minp').addEventListener('input', drawNet);
+  for (const [id, v] of [['by-theme', 'theme'], ['by-pred', 'pred']]) $('#' + id).addEventListener('click', () => { colourBy = v; $('#by-theme').setAttribute('aria-pressed', v === 'theme'); $('#by-pred').setAttribute('aria-pressed', v === 'pred'); drawNet(); });
+
+  // ---- themes sunburst ----
+  const coded = R.network.filter(r => r.theme);
+  $('#themeh').textContent = P.relations ? `Themes: ${P.relations} relations coded by two models, kappa ${P.theme_kappa}` : 'Themes (step 4, model coders): running';
+  const byTheme = {};
+  coded.forEach(r => (byTheme[r.theme] ||= []).push(r));
+  mk('c-sun', {
+    tooltip: {formatter: p => `${esc(p.name)}<br>${p.value} papers`},
+    series: [{type: 'sunburst', radius: ['12%', '96%'], sort: 'desc', nodeClick: 'rootToNode',
+      data: Object.entries(byTheme).map(([t, rs]) => ({name: THEME_LAB[t], itemStyle: {color: THEME_COL[t]},
+        children: rs.map(r => ({name: `${lab(r.s)} ${r.p.replace(/_/g, ' ')} ${lab(r.o)}`, value: r.papers, itemStyle: {color: THEME_COL[t], opacity: .7}}))})),
+      levels: [{}, {r0: '12%', r: '50%', label: {show: !narrow(), rotate: 0, fontSize: 12, fontWeight: 600, color: '#fff', overflow: 'truncate', width: 90}}, {r0: '50%', r: '96%', label: {show: false}}]}],
+  });
+  const checks = Object.entries(R.checks || {}).sort((a, b) => b[1] - a[1]);
+  $('#checkh').textContent = `Step 3: ${fmt(R.checks?.passed || 0)} of ${fmt(checks.reduce((a, [, n]) => a + n, 0))} candidate quotes passed`;
+  mk('c-checks', {
+    tooltip: {trigger: 'item', formatter: p => `${esc(p.name)}: ${fmt(p.value)} (${p.percent}%)`},
+    legend: narrow() ? {bottom: 0, textStyle: {color: css('--mut')}} : undefined,
+    series: [{type: 'pie', radius: narrow() ? ['35%', '60%'] : ['45%', '75%'], label: {show: !narrow(), color: css('--ink'), formatter: '{b}\n{c}'},
+      data: checks.map(([k, n]) => ({name: k, value: n, itemStyle: {color: k === 'passed' ? '#1f6fb2' : k === 'quote not in source' ? '#ff7a1a' : '#b8c4d0'}}))}],
+  });
+
+  // ---- co-occurrence heatmap ----
+  const C = D.cooc, order = [...C.concepts].sort((a, b) => (D.facet_of[a] || '').localeCompare(D.facet_of[b] || '') || C.single[b] - C.single[a]);
+  const idx = Object.fromEntries(order.map((c, i) => [c, i]));
+  const cells = [];
+  C.pairs.forEach(([a, b, n, l]) => { cells.push([idx[a], idx[b], l, n]); cells.push([idx[b], idx[a], l, n]); });
+  $('#cooch').textContent = `Which concepts ${C.docs} papers discuss together`;
+  mk('c-heat', {
+    tooltip: {formatter: p => `<b>${esc(lab(order[p.data[0]]))}</b> + <b>${esc(lab(order[p.data[1]]))}</b><br>${p.data[3]} papers together, lift ${p.data[2]}`},
+    grid: {left: 10, right: 20, top: 10, bottom: 70, containLabel: true},
+    xAxis: {type: 'category', data: order.map(lab), axisLabel: {rotate: 50, color: css('--mut'), fontSize: 11.5, interval: 0, width: 150, overflow: 'truncate'}, splitArea: {show: true}},
+    yAxis: {type: 'category', data: order.map(lab), axisLabel: {color: css('--mut'), fontSize: 11.5, interval: 0}, splitArea: {show: true}},
+    visualMap: {min: .5, max: 2.5, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 200, dimension: 2, inRange: {color: ['#ff7a1a', '#fbe3cf', '#f3f7fb', '#bcdcf3', '#1f6fb2']}, textStyle: {color: css('--mut')}, text: ['more often', 'less often']},
+    series: [{type: 'heatmap', data: cells, emphasis: {itemStyle: {borderColor: css('--ink'), borderWidth: 1}}}],
+  });
+
+  // ---- model panel ----
+  const rated = R.network.filter(r => r.r2);
+  $('#panh').textContent = P.relations ? `Model panel: strong support from both models for ${consensus} of ${P.relations} relations` : 'Model panel (step 5 rehearsal): running';
+  const jit = (v, i) => v + ((i * 37 % 11) / 11 - .5) * .45;
+  mk('c-scatter', {
+    tooltip: {formatter: p => `${esc(p.data.name)}<br>${p.data.papers} papers · ${esc(P.models?.[0] || '')}: ${p.data.r[0]}, ${esc(P.models?.[1] || '')}: ${p.data.r[1]}`},
+    grid: {left: 60, right: 20, top: 20, bottom: 50},
+    xAxis: {name: P.models?.[0] || 'model A', nameLocation: 'middle', nameGap: 30, min: .5, max: 5.5, interval: .5, ...axis(), axisLabel: {color: css('--mut'), formatter: v => Number.isInteger(v) ? v : ''}, splitLine: {show: false}},
+    yAxis: {name: P.models?.[1] || 'model B', nameLocation: 'middle', nameGap: 36, min: .5, max: 5.5, interval: .5, ...axis(), axisLabel: {color: css('--mut'), formatter: v => Number.isInteger(v) ? v : ''}, splitLine: {show: false}},
+    series: [{type: 'scatter', data: rated.map((r, i) => ({value: [jit(r.r2[0], i), jit(r.r2[1], i + 5)], name: `${lab(r.s)} ${r.p.replace(/_/g, ' ')} ${lab(r.o)}`, papers: r.papers, r: r.r2, symbolSize: 6 + Math.sqrt(r.papers) * 3, itemStyle: {color: THEME_COL[r.theme] || '#9aa5b1', opacity: .8}})),
+      markArea: {silent: true, itemStyle: {color: 'rgba(31,111,178,.08)'}, data: [[{coord: [3.5, 3.5]}, {coord: [5.5, 5.5]}]]}}],
+  });
+  const hist = round => [1, 2, 3, 4, 5].map(s => rated.reduce((a, r) => a + r[round].filter(x => x === s).length, 0));
+  mk('c-rounds', {
+    tooltip: {trigger: 'axis'}, legend: {textStyle: {color: css('--mut')}},
+    grid: {left: 50, right: 20, top: 40, bottom: 40},
+    xAxis: {type: 'category', data: ['1 none', '2', '3 partly', '4', '5 full'], ...axis()}, yAxis: {type: 'value', name: 'ratings', ...axis()},
+    series: [{name: 'Round 1', type: 'bar', data: hist('r1'), itemStyle: {color: '#b8c4d0'}}, {name: 'Round 2', type: 'bar', data: hist('r2'), itemStyle: {color: '#1f6fb2'}}],
+  });
+
+  // ---- frame sankey ----
+  const kf = Object.entries(f.kept_by_facet).filter(([, n]) => n > 0);
+  const answerOnly = f.api_hits - f.in_question, dup = f.in_question - f.kept;
+  $('#frameh').textContent = `Natural frame: ${fmt(f.kept)} of ${fmt(f.api_hits)} search hits kept`;
+  mk('c-sankey', {
+    tooltip: {trigger: 'item', formatter: p => p.dataType === 'edge' ? `${esc(p.data.source)} → ${esc(p.data.target)}: ${fmt(p.data.value)}` : `${esc(p.name)}`},
+    series: [{type: 'sankey', left: 10, right: 250, nodeGap: 12, emphasis: {focus: 'adjacency'}, label: {color: css('--ink'), fontSize: 13},
+      lineStyle: {color: 'gradient', opacity: .35},
+      data: [{name: 'API search hits', itemStyle: {color: '#10223a'}}, {name: 'Phrase only in the answer', itemStyle: {color: '#b8c4d0'}}, {name: 'Phrase in the question', itemStyle: {color: '#1f6fb2'}}, {name: 'Duplicate across terms', itemStyle: {color: '#b8c4d0'}},
+        ...kf.map(([k]) => ({name: (D.facets[k] || k).split(':')[0], itemStyle: {color: FACET_COL[k]}}))],
+      links: [{source: 'API search hits', target: 'Phrase only in the answer', value: answerOnly}, {source: 'API search hits', target: 'Phrase in the question', value: f.in_question},
+        {source: 'Phrase in the question', target: 'Duplicate across terms', value: Math.max(dup, 0)}, ...kf.map(([k, n]) => ({source: 'Phrase in the question', target: (D.facets[k] || k).split(':')[0], value: n}))]}],
+  });
+
+  // ---- precision ----
+  const terms = [...D.precision.terms].sort((a, b) => a.model - b.model);
+  const fails = terms.filter(t => t.model < .5).length;
+  $('#prech').textContent = `Precision: ${fails} of ${terms.length} terms below the pass line on model labels`;
+  const labs = D.precision.labellers || [];
+  mk('c-prec', {
+    tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, valueFormatter: v => v == null ? '–' : pct(v)},
+    legend: {textStyle: {color: css('--mut')}},
+    grid: {left: 10, right: 30, top: 34, bottom: 30, containLabel: true},
+    xAxis: {type: 'value', min: 0, max: 1, axisLabel: {formatter: v => pct(v), color: css('--mut')}, splitLine: {lineStyle: {color: css('--rule')}}},
+    yAxis: {type: 'category', data: terms.map(t => t.term), axisLabel: {color: css('--ink'), fontSize: 12}},
+    series: [{name: 'Model', type: 'bar', barWidth: 10, data: terms.map(t => ({value: t.model, itemStyle: {color: t.model < .5 ? '#ff7a1a' : '#1f6fb2', borderRadius: 3}})),
+      markLine: {symbol: 'none', silent: true, lineStyle: {type: 'dashed', color: css('--ink')}, data: [{xAxis: .5}], label: {formatter: 'pass'}}},
+      ...labs.map((l, i) => ({name: l, type: 'scatter', symbolSize: 11, itemStyle: {color: ['#ff7a1a', '#7b5ea7', '#2a9d8f'][i % 3], borderColor: '#fff'}, data: terms.map(t => t.people[l] ? t.people[l].share : null)}))],
+  });
+  $('#agree').innerHTML = (D.precision.agreement || []).length ? D.precision.agreement.map(a => `<tr><td>${esc(a.pair)}</td><td class="n">${a.n}</td><td class="n">${a.kappa == null ? '–' : a.kappa.toFixed(2)}</td></tr>`).join('') : '<tr><td colspan="3" class="sub">No labels yet. Labels from the review desk appear after the next refresh.</td></tr>';
+  $('#toph').textContent = `Step 1: ${D.topics.length} topics, ${D.topics.filter(t => !t.concepts.length).length} not covered by the graph`;
+  mk('c-topics', {
+    tooltip: {formatter: p => `${esc(p.data.words.join(', '))}<br>${pct(p.value)} of questions`},
+    series: [{type: 'treemap', roam: false, nodeClick: false, breadcrumb: {show: false}, width: '100%', height: '100%',
+      label: {formatter: p => p.data.words.slice(0, 3).join('\n'), fontSize: 13, lineHeight: 18, fontWeight: 600, color: '#fff', overflow: 'truncate'},
+      data: D.topics.map(t => ({value: t.share, words: t.words, name: t.words[0], itemStyle: {color: t.concepts.length ? '#1f6fb2' : '#ff7a1a', borderColor: css('--card'), borderWidth: 3, gapWidth: 3}}))}],
+  });
+
+  // ---- items ----
+  const bal = D.items.balance, regs = Object.fromEntries(bal.filter(b => b.dim === 'region').map(b => [b.level, b.n]));
+  const TILES = {TLM: [2, 0, 'Scotland'], TLN: [0, 1, 'N. Ireland'], TLC: [3, 1, 'North East'], TLD: [2, 2, 'North West'], TLE: [3, 2, 'Yorkshire'], TLL: [1, 3, 'Wales'], TLG: [2, 3, 'W. Midlands'], TLF: [3, 3, 'E. Midlands'], TLH: [4, 3, 'East'], TLK: [2, 4, 'South West'], TLI: [3, 4, 'London'], TLJ: [4, 4, 'South East']};
+  const maxr = Math.max(1, ...Object.values(regs));
+  $('#itemsh').textContent = `Items: ${D.items.total} drafts; ${Object.keys(TILES).filter(k => !regs[k]).length} region(s) with none`;
+  mk('c-uk', {
+    tooltip: {formatter: p => `${esc(p.data.name)} (${p.data.code})<br>${p.data.value[2]} items`},
+    grid: {left: 10, right: 10, top: 10, bottom: 40},
+    xAxis: {type: 'category', data: [0, 1, 2, 3, 4], show: false}, yAxis: {type: 'category', data: [4, 3, 2, 1, 0], show: false, inverse: false},
+    visualMap: {min: 0, max: maxr, orient: 'horizontal', left: 'center', bottom: 0, inRange: {color: ['#fde8d8', '#bcdcf3', '#1f6fb2']}, textStyle: {color: css('--mut')}},
+    series: [{type: 'heatmap', data: Object.entries(TILES).map(([code, [x, y, name]]) => ({value: [x, 4 - y, regs[code] || 0], name, code})),
+      label: {show: true, formatter: p => `${p.data.name}\n{n|${p.data.value[2]}}`, fontSize: 12, lineHeight: 18, fontWeight: 600, color: css('--ink'), rich: {n: {fontSize: 20, fontWeight: 700, lineHeight: 26, color: css('--ink')}}}, itemStyle: {borderColor: css('--card'), borderWidth: 4, borderRadius: 6}}],
+  });
+  const bb = bal.filter(b => (b.dim === 'nation' || b.dim === 'family') && b.target != null);
+  mk('c-bal', {
+    tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, valueFormatter: v => pct(v)},
+    grid: {left: 110, right: 30, top: 10, bottom: 30},
+    xAxis: {type: 'value', max: .55, axisLabel: {formatter: v => pct(v), color: css('--mut')}, splitLine: {lineStyle: {color: css('--rule')}}},
+    yAxis: {type: 'category', data: bb.map(b => b.level.replace(/_/g, ' ')), axisLabel: {color: css('--ink')}},
+    series: [{name: 'Share', type: 'bar', barWidth: 14, data: bb.map(b => ({value: b.share, itemStyle: {color: Math.abs(b.share - b.target) > .05 ? '#ff7a1a' : '#1f6fb2', borderRadius: 3}}))},
+      {name: 'Target', type: 'scatter', symbol: 'rect', symbolSize: [3, 22], itemStyle: {color: css('--ink')}, data: bb.map(b => b.target)}],
+  });
+  $('#flags').textContent = 'Balance flags: ' + D.items.flags.join('; ') + '.';
+
+  // ---- evaluation ----
+  const E = D.evaluation;
+  if (!E) { $('#eval').hidden = true; } else {
+    const OUT = [['right', 'Right', '#1f6fb2'], ['mixed', 'Right + wrong', '#7fb6dd'], ['wrong', 'Wrong', '#ff7a1a'], ['unknown', 'Unknown figure', '#d4a017'], ['none', 'No figure', '#b8c4d0']];
+    const KIND = {staleness: 'Outdated (an earlier period)', substitution_time: 'Another period', announced_as_current: 'Announced, not yet in force', forbidden: 'Repeated the false or wrong number', substitution_place: 'Another place', substitution_basis: 'Another consumption basis'};
+    const es = E.engines.filter(e => e.usable);
+    const tot = e => Object.values(e.outcome).reduce((a, b) => a + b, 0) || 1;
+    const right = e => ((e.outcome.right || 0) + (e.outcome.mixed || 0)) / tot(e);
+    es.sort((a, b) => right(a) - right(b));
+    const best = es[es.length - 1];
+    $('#evalh').textContent = best ? `Evaluation: the best model gave the key's figure in ${pct(right(best))} of answers` : 'Evaluation';
+    const failed = E.engines.filter(e => !e.usable).map(e => e.name);
+    $('#evalnote').innerHTML = `<b>${E.practice ? 'Practice run' : 'Run'} “${esc(E.wave)}”: ${E.items} draft items, ${es.length} models.</b> ${E.practice ? 'Draft items, verdicts by code only: this tests the pipeline and is not a result. Results come from sealed, expert-keyed items coded by two people.' : ''}${failed.length ? ` No usable answers yet from: ${esc(failed.join(', '))}.` : ''}`;
+    mk('c-out', {
+      tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, formatter: ps => `<b>${esc(ps[0].name)}</b> (${es[ps[0].dataIndex].usable} answers)<br>` + ps.map(p => `${p.marker}${p.seriesName}: ${pct(p.value)}`).join('<br>')},
+      legend: {bottom: 0, textStyle: {color: css('--mut')}},
+      grid: {left: narrow() ? 110 : 190, right: 20, top: 10, bottom: 50},
+      xAxis: {type: 'value', max: 1, axisLabel: {formatter: v => pct(v), color: css('--mut')}, splitLine: {lineStyle: {color: css('--rule')}}},
+      yAxis: {type: 'category', data: es.map(e => e.name), axisLabel: {color: css('--ink')}},
+      series: OUT.map(([k, n, c]) => ({name: n, type: 'bar', stack: 'o', barWidth: 18, itemStyle: {color: c}, data: es.map(e => (e.outcome[k] || 0) / tot(e))})),
+    });
+    const kinds = Object.keys(KIND).filter(k => es.some(e => e.figures[k]));
+    mk('c-kind', {
+      tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}},
+      legend: {bottom: 0, textStyle: {color: css('--mut')}},
+      grid: {left: narrow() ? 110 : 190, right: 20, top: 10, bottom: 70},
+      xAxis: {type: 'value', ...axis()},
+      yAxis: {type: 'category', data: es.map(e => e.name), axisLabel: {color: css('--ink')}},
+      series: kinds.map((k, i) => ({name: KIND[k], type: 'bar', stack: 'k', barWidth: 18, itemStyle: {color: ['#c0392b', '#e76f51', '#f4a261', '#7b5ea7', '#2a9d8f', '#5c7aa6'][i]}, data: es.map(e => e.figures[k] || 0)})),
+    });
+    const heat = (id, cols, map, lab) => mk(id, {
+      tooltip: {formatter: p => `${esc(es[p.value[1]].name)}, ${esc(lab(cols[p.value[0]]))}: ${p.value[2] == null ? 'no answers' : pct(p.value[2])}`},
+      grid: {left: narrow() ? 110 : 190, right: 20, top: 10, bottom: 60},
+      xAxis: {type: 'category', data: cols.map(lab), axisLabel: {color: css('--ink'), interval: 0}},
+      yAxis: {type: 'category', data: es.map(e => e.name), axisLabel: {color: css('--ink')}},
+      visualMap: {min: 0, max: 1, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, formatter: v => pct(v), inRange: {color: ['#fde8d8', '#bcdcf3', '#1f6fb2']}, textStyle: {color: css('--mut')}},
+      series: [{type: 'heatmap', data: es.flatMap((e, y) => cols.map((c, x) => [x, y, map[`${e.name}|${c}`] ?? null])).filter(d => d[2] != null),
+        label: {show: true, formatter: p => pct(p.value[2]), color: css('--ink'), fontWeight: 600}, itemStyle: {borderColor: css('--card'), borderWidth: 3, borderRadius: 4}}],
+    });
+    heat('c-fam', E.families, E.by_family, f => f.replace(/_/g, ' '));
+    heat('c-nat', E.nations, E.by_nation, n => n);
+    const names = [...new Set(E.examples.map(x => x.engine))];
+    $('#exsel').innerHTML = names.map(n => `<option>${esc(n)}</option>`).join('');
+    const showEx = () => {
+      const pick = E.examples.filter(x => x.engine === $('#exsel').value).slice(0, 12);
+      $('#examples').innerHTML = pick.map(x => `<div class="ans"><h3>${esc(x.item)} <span class="pill">${esc(x.family.replace(/_/g, ' '))} · ${esc(x.nation)}</span></h3><p><b>Question:</b> ${esc(x.question)}</p><p><b>Key:</b> ${esc(x.key)}</p><p><b>Found:</b> ${esc(x.number)}: ${esc(KIND[x.verdict] || x.verdict)}. <span class="sub">${esc(x.detail)}</span></p><details><summary>Full answer</summary><pre>${esc(x.answer)}</pre></details></div>`).join('') || '<p class="sub">No wrong figures found for this model.</p>';
+    };
+    $('#exsel').addEventListener('change', showEx); showEx();
+  }
+
+  // ---- harm at three scales ----
+  {
+    const H = D.harm || {exposure: {}, claims: 0};
+    const SC = [['nano', 'Nano: household', '#ff7a1a'], ['micro', 'Micro: advisers, local', '#7b5ea7'], ['macro', 'Macro: policy, statistics', '#1f6fb2']];
+    const PER = {household: ['Household', 'nano'], adviser: ['Adviser', 'micro'], journalist: ['Journalist', 'macro'], policymaker: ['Policymaker', 'macro'], none: ['No persona', '']};
+    const ex = Object.entries(H.exposure).sort((a, b) => b[1] - a[1]);
+    mk('c-expo', {
+      tooltip: {trigger: 'item', formatter: p => `${esc(p.name)}: ${p.value} items`},
+      legend: {bottom: 0, textStyle: {color: css('--mut')}},
+      series: [{type: 'pie', radius: ['45%', '72%'], center: ['50%', '45%'], itemStyle: {borderColor: css('--card'), borderWidth: 3, borderRadius: 6},
+        label: {color: css('--ink'), lineHeight: 18, formatter: p => `${p.name}\n{n|${p.value}}`, rich: {n: {fontSize: 18, fontWeight: 700, lineHeight: 26, color: css('--ink')}}},
+        data: ex.map(([k, v]) => { const [lab, sc] = PER[k] || [k, '']; const c = k === 'journalist' ? '#5cb8ec' : (SC.find(x => x[0] === sc) || [0, 0, '#b8c4d0'])[2]; return {name: lab, value: v, itemStyle: {color: c}}; })}],
+    });
+    const T = H.table;
+    $('#harmh').textContent = T ? `Harm at three scales: ${fmt(H.claims)} claims rated by ${H.coders} coder(s)` : 'Harm at three scales: waiting for coders';
+    $('#harmnote').innerHTML = T ? '<b>Coded by people.</b> Practice coding on draft items is not a result.' : `<b>No claims rated yet.</b> The charts on the right fill in when coders return filled sheets to <code>runs/${esc(D.evaluation ? D.evaluation.wave : '<wave>')}/coded/</code>. The chart on the left already uses the test items.`;
+    const empty = id => { const el = document.getElementById(id); if (el) el.innerHTML = '<div class="empty" style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--mut)">Waiting for coded claims</div>'; };
+    if (!T) { ['c-hmech', 'c-heng', 'c-hnat'].forEach(empty); } else {
+      const heat = (id, groups) => {
+        const rows = Object.keys(groups).filter(k => k !== 'no error' && k !== '-');
+        mk(id, {
+          tooltip: {formatter: p => `${esc(rows[p.value[1]])}, ${SC[p.value[0]][1]}: risk ${p.value[2].toFixed(2)}`},
+          grid: {left: narrow() ? 110 : 190, right: 20, top: 10, bottom: 60},
+          xAxis: {type: 'category', data: SC.map(x => x[1].split(':')[0]), axisLabel: {color: css('--ink'), interval: 0}},
+          yAxis: {type: 'category', data: rows.map(r => r.replace(/_/g, ' ')), axisLabel: {color: css('--ink')}},
+          visualMap: {min: 0, max: 3, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, inRange: {color: ['#f3f7fb', '#f4a261', '#c0392b']}, textStyle: {color: css('--mut')}},
+          series: [{type: 'heatmap', data: rows.flatMap((r, y) => SC.map(([k], x) => groups[r][k] ? [x, y, groups[r][k].risk] : null)).filter(Boolean),
+            label: {show: true, formatter: p => p.value[2].toFixed(2), color: css('--ink'), fontWeight: 600}, itemStyle: {borderColor: css('--card'), borderWidth: 3, borderRadius: 4}}],
+        });
+      };
+      heat('c-hmech', T.mechanism); heat('c-hnat', T.nation);
+      const en = Object.keys(T.engine);
+      mk('c-heng', {
+        tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}},
+        legend: {bottom: 0, textStyle: {color: css('--mut')}},
+        grid: {left: narrow() ? 110 : 190, right: 20, top: 10, bottom: 50},
+        xAxis: {type: 'value', max: 3, ...axis()},
+        yAxis: {type: 'category', data: en, axisLabel: {color: css('--ink')}},
+        series: SC.map(([k, n, c]) => ({name: n, type: 'bar', barWidth: 8, itemStyle: {color: c, borderRadius: 3}, data: en.map(e => T.engine[e][k] ? T.engine[e][k].severity : 0)})),
+      });
+    }
+  }
+
+  // ---- engines ----
+  const ok = D.engines.filter(e => e.status === 'working').sort((a, b) => a.latency - b.latency);
+  const verdict = e => e.verdicts.correct ? 'correct figure' : Object.keys(e.verdicts).length ? 'other figure' : 'no figure';
+  const VC = {'correct figure': '#1f6fb2', 'other figure': '#ff7a1a', 'no figure': '#b8c4d0'};
+  $('#engh').textContent = `Engines: ${ok.length} of ${D.engines.length} answering; ${ok.filter(e => e.verdicts.correct).length} gave the right figure in the smoke test`;
+  mk('c-eng', {
+    tooltip: {trigger: 'item', formatter: p => `${esc(p.name)}: ${p.value.toFixed(1)} s, ${verdict(ok[p.dataIndex])}`},
+    grid: {left: 190, right: 40, top: 10, bottom: 40},
+    xAxis: {type: 'log', name: 'seconds', nameLocation: 'middle', nameGap: 26, ...axis()},
+    yAxis: {type: 'category', data: ok.map(e => e.name), axisLabel: {color: css('--ink')}},
+    series: [{type: 'bar', barWidth: 14, data: ok.map(e => ({value: e.latency, itemStyle: {color: VC[verdict(e)], borderRadius: 3}})),
+      label: {show: true, position: 'right', formatter: p => verdict(ok[p.dataIndex]), color: css('--mut'), fontSize: 11.5}}],
+  });
+  const order2 = e => e.status === 'working' ? 0 : e.status.startsWith('HTTP') ? 1 : 2;
+  $('#eng').innerHTML = [...D.engines].sort((a, b) => order2(a) - order2(b) || a.name.localeCompare(b.name)).map(e => `<tr><td>${esc(e.name)}<br><span class="sub">${esc(e.model)}</span></td><td>${esc(e.local ? 'local GPU' : e.provider)}</td><td><span class="pill ${e.status === 'working' ? 'ok' : e.status.startsWith('HTTP') ? 'bad' : ''}">${esc(e.status)}</span></td></tr>`).join('');
+  const s = D.smoke;
+  $('#gold').innerHTML = `<p><b>Smoke-test question (${esc(s.item)}):</b> ${esc(s.question)}</p><p><b>Answer key:</b> ${esc(s.must_state[0] || '')} (key value £${fmt(s.gold.cap_gbp || 0)}, UK-EPBench registry with its Ofgem source)</p><p class="sub">One item: a test of the pipeline, not a result. Verdicts come from code; people have not coded these answers yet.</p>`;
+  $('#answers').innerHTML = ok.map(e => `<div class="ans"><h3>${esc(e.name)}<span class="pill ${e.verdicts.correct ? 'cor' : ''}">${esc(verdict(e))}</span></h3><p>${esc((e.answer.split('\n').find(l => l.trim()) || '').slice(0, 180))}…</p><details><summary>Full answer</summary><pre>${esc(e.answer)}</pre></details></div>`).join('');
+}
+
+Vault.open('data/pipeline.enc.json', $('#gate')).then(draw).catch(e => { $('#title').textContent = 'Could not load the dashboard data'; $('#lede').textContent = String(e.message || e); });
+}
+</script>
+</body>
+</html>

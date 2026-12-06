@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EP Audit Dashboards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/app.css">
+<style>
+/* VOICE work: the front door of the project's two dashboards
+   IDEA a departures board: two destinations, each with what you do there
+   PICTURE two large cards on the sky field
+   COLOUR sky field, white cards, ink, orange for the people's task
+   TYPE Outfit 600 + Inter
+   LAYOUT laptop: title then two cards side by side; phone: stacked */
+body{min-height:100vh;background:linear-gradient(160deg,var(--sky),var(--top))}
+main{max-width:1080px;margin:0 auto;padding:clamp(32px,6vw,80px) max(4vw,16px)}
+h1{font-size:clamp(32px,5vw,52px);color:#fff;margin:0 0 10px;max-width:20ch}
+.intro{color:#e6eef7;max-width:62ch;margin:0 0 32px;font-size:17px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:20px}
+.card{background:var(--card);border-radius:14px;padding:28px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.2);border-top:6px solid var(--blue);transition:transform .15s}
+.card:hover{transform:translateY(-3px)}
+.card.people{border-top-color:var(--acc)}
+.card h2{font-size:28px;margin:0}
+.card p{margin:0;color:var(--mut)}
+.card ul{margin:4px 0 0;padding-left:18px;font-size:15px}
+.card span{margin-top:auto;font-weight:600;color:var(--blue)}
+footer{color:#c6d4e3;font-size:13.5px;margin-top:32px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Right figure, wrong context: the audit dashboards</h1>
+  <p class="intro">How large language models fail on UK energy poverty. Data refresh at 06:00 and 18:00 UK time. Both pages open with the team password.</p>
+  <div class="cards">
+    <a class="card" href="pipeline.html"><h2>Pipeline</h2><p>The study at a glance, as live charts.</p>
+      <ul><li>Thematic map of relations from 236 papers</li><li>Concept co-occurrence heatmap</li><li>Model panel ratings, frame and precision</li><li>Item balance across the UK, engines</li></ul><span>Open the pipeline →</span></a>
+    <a class="card people" href="review.html"><h2>Review desk</h2><p>Where coders and experts label, one item at a time.</p>
+      <ul><li>Precision test of search terms</li><li>Relation check against quoted evidence</li><li>Blind to the model until you answer</li><li>Saved to the project's Google Sheet</li></ul><span>Start labelling →</span></a>
+  </div>
+  <footer>Private to the project team. Data files are encrypted; nothing opens without the password.</footer>
+</main>
+</body>
+</html>
