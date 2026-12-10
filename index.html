@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EP Audit Dashboards</title>
+<style>
+.viz-root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--ring:rgba(11,11,11,.10);--s1:#257de0;--s2:#f47230}
+@media (prefers-color-scheme:dark){.viz-root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--ring:rgba(255,255,255,.10);--s1:#338ced;--s2:#e76624}}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.viz-root{background:var(--page);color:var(--ink);min-height:100vh}
+main{max-width:1000px;margin:0 auto;padding:clamp(40px,8vw,96px) max(4vw,16px)}
+.kicker{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.08;margin:10px 0 14px;max-width:20ch;font-weight:650}
+.intro{color:var(--ink2);max-width:62ch;margin:0 0 36px;font-size:17px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:18px}
+.card{background:var(--surface);border-radius:16px;padding:26px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:10px;box-shadow:0 0 0 1px var(--ring);transition:transform .15s,box-shadow .15s;border-top:4px solid var(--s1)}
+.card:hover{transform:translateY(-2px);box-shadow:0 0 0 1px var(--ring),0 12px 32px rgba(0,0,0,.10)}
+.card.people{border-top-color:var(--s2)}
+.card h2{font-size:26px;margin:0;font-weight:650}
+.card p{margin:0;color:var(--ink2)}
+.card ul{margin:4px 0 0;padding-left:18px;font-size:15px}
+.card span{margin-top:auto;font-weight:600;color:var(--s1)}
+footer{color:var(--ink2);font-size:13.5px;margin-top:36px}
+</style>
+</head>
+<body>
+<div class="viz-root"><main>
+  <div class="kicker">UK energy-poverty LLM audit</div>
+  <h1>Where chatbots get UK energy numbers wrong</h1>
+  <p class="intro">Every number in every answer is checked by machine against official documents, traced to its source, rated for harm at four levels and judged by experts. Data refresh at 06:00 and 18:00 UK time; both pages open with the team password.</p>
+  <div class="cards">
+    <a class="card" href="pipeline.html"><h2>The audit</h2><p>The whole story, stage by stage.</p>
+      <ul><li>Sourced facts and the documents behind them</li><li>Wrong numbers by engine and step</li><li>Evidence cards, size ladder, harm at four levels</li><li>Expert check and limitations</li></ul><span>Open the audit →</span></a>
+    <a class="card people" href="review.html"><h2>Review desk</h2><p>Where people label, one item at a time.</p>
+      <ul><li>Precision test of search terms</li><li>Relation check against quoted evidence</li><li>Blind to the model until you answer</li><li>Saved to the project's Google Sheet</li></ul><span>Start labelling →</span></a>
+  </div>
+  <footer>Private to the project team. Data files are encrypted; nothing opens without the password.</footer>
+</main></div>
+</body>
+</html>

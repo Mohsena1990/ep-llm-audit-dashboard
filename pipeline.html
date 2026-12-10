@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EP Audit: where chatbots get UK energy numbers wrong</title>
+<style>
+/* One story in the order of the algorithm (docs/algorithm-design.md).
+   Palette: the dataviz reference palette (categorical slots in fixed order, blue sequential
+   ramp, status colours reserved). System sans throughout. */
+.viz-root{color-scheme:light;
+  --page:#f9f9f9;--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;
+  --ring:rgba(11,11,11,.10);--soft:#f2f2f2;
+  --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;
+  --q1:#cce3fd;--q2:#9dc8f7;--q3:#6aabf1;--q4:#338ced;--q5:#2370cd;--q6:#1757ac;--q7:#0e3d7e;
+  --warn:#fbb315;--crit:#dc3c3d;--good:#0aac23;--ok-ink:#006c10;--qlo:#191919;--qhi:#ffffff}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;
+  --page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;
+  --ring:rgba(255,255,255,.10);--soft:#222222;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;
+  --q1:#0e3d7e;--q2:#0f4a96;--q3:#1757ac;--q4:#2370cd;--q5:#338ced;--q6:#6aabf1;--q7:#9dc8f7;--ok-ink:#53c556;--qlo:#ffffff;--qhi:#0b0b0b}}
+:root[data-theme="dark"] .viz-root{color-scheme:dark;
+  --page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;
+  --ring:rgba(255,255,255,.10);--soft:#222222;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;
+  --q1:#0e3d7e;--q2:#0f4a96;--q3:#1757ac;--q4:#2370cd;--q5:#338ced;--q6:#6aabf1;--q7:#9dc8f7;--ok-ink:#53c556;--qlo:#ffffff;--qhi:#0b0b0b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.viz-root{background:var(--page);color:var(--ink);min-height:100vh}
+a{color:var(--s1)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{padding:48px 0 28px}
+.kicker{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.badge{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--soft);color:var(--ink);text-transform:none;letter-spacing:0}
+.badge i{width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block}
+h1{font-size:clamp(30px,4.2vw,48px);line-height:1.1;margin:10px 0 12px;max-width:22ch;font-weight:650;text-wrap:balance}
+.lede{color:var(--ink2);max-width:70ch;margin:0}
+.hero{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:16px;margin-top:28px}
+#lim{font-size:14px}#lim td:first-child{font-weight:600;white-space:nowrap}
+@media(max-width:860px){.hero{grid-template-columns:1fr 1fr}}
+.tile{background:var(--surface);border-radius:14px;padding:18px 20px;box-shadow:0 0 0 1px var(--ring)}
+.tile .label{font-size:14px;color:var(--ink2)}
+.tile .value{font-size:34px;font-weight:650;line-height:1.15;margin-top:4px}
+.tile.main .value{font-size:clamp(48px,6vw,68px)}
+.tile .note{font-size:13.5px;color:var(--ink2);margin-top:4px}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--page) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--grid)}
+nav.toc .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.toc a{flex:none;padding:12px 10px;color:var(--ink2);text-decoration:none;font-size:14.5px;font-weight:500;border-bottom:2px solid transparent}
+nav.toc a:hover{color:var(--ink);border-color:var(--axis)}
+section{padding:44px 0;border-top:1px solid var(--grid)}
+section h2{font-size:clamp(23px,2.6vw,30px);margin:0 0 6px;font-weight:650;display:flex;gap:12px;align-items:baseline}
+section h2 .step{font-size:13px;font-weight:700;color:var(--surface);background:var(--ink);border-radius:6px;padding:1px 8px;transform:translateY(-3px)}
+.sub{color:var(--ink2);max-width:76ch;margin:0 0 22px}
+.ans{font-size:18.5px;font-weight:600;max-width:70ch;margin:4px 0 8px;text-wrap:pretty}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.hero .tile.main{grid-row:span 1;display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:center}
+.hero .tile.main .label,.hero .tile.main .note,.hero .tile.main .wkey{grid-column:1/-1}
+.waffle{display:grid;grid-template-columns:repeat(10,13px);gap:3px}
+.waffle i{width:13px;height:13px;border-radius:3px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--grid)}
+.waffle i.w{background:var(--s2);box-shadow:none}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:start}
+@media (max-width:900px){.mapgrid{grid-template-columns:1fr}}
+#map-svg path.reg{stroke:var(--surface);stroke-width:1.2;vector-effect:non-scaling-stroke;cursor:default}
+#map-svg path.reg:hover{stroke:var(--ink);stroke-width:2}
+.waffle i.t{background:repeating-linear-gradient(135deg,var(--s2) 0 2px,color-mix(in srgb,var(--s2) 35%,var(--surface)) 2px 4.5px);box-shadow:none}
+.wkey{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink2)}
+.wkey span{display:inline-flex;gap:6px;align-items:center}
+.wkey i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.ev blockquote{white-space:normal}
+.stackleg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--ink2);margin:4px 0 12px}
+.stackleg span{display:inline-flex;align-items:center;gap:6px}.stackleg i{width:11px;height:11px;border-radius:3px;display:inline-block}
+@media(max-width:1000px){.grid3{grid-template-columns:minmax(0,1fr)}}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border-radius:14px;padding:20px;box-shadow:0 0 0 1px var(--ring)}
+.card h3{font-size:16.5px;margin:0 0 2px;font-weight:600}
+.card .cap{font-size:13.5px;color:var(--ink2);margin:0 0 12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--ink2);margin:0 0 10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--ink2);font:12.5px system-ui,-apple-system,"Segoe UI",sans-serif}
+svg text.ink{fill:var(--ink)}
+svg text.num{font-variant-numeric:tabular-nums}
+.gridline{stroke:var(--grid);stroke-width:1}
+.axisline{stroke:var(--axis);stroke-width:1}
+.hit{fill:transparent;cursor:default}
+.mark:hover,.mark:focus{opacity:.82;outline:none}
+details.table{margin-top:10px;font-size:14px}
+details.table summary{cursor:pointer;color:var(--ink2);font-size:13.5px}
+table{border-collapse:collapse;width:100%;margin-top:8px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{font-size:12.5px;color:var(--ink2);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+/* pipeline strip */
+.flow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0;position:relative;margin-top:6px}
+.flow::before{content:"";position:absolute;left:6%;right:6%;top:22px;height:2px;background:var(--axis)}
+.flow div{text-align:center;padding:0 4px;position:relative}
+.flow .dot{width:44px;height:44px;border-radius:50%;margin:0 auto 10px;background:var(--surface);box-shadow:0 0 0 2px var(--s1);display:grid;place-items:center;font-weight:700;font-size:14px;position:relative}
+.flow .dot.todo{box-shadow:0 0 0 2px var(--axis);color:var(--ink2)}
+.flow b{display:block;font-size:14px}
+.flow em{display:block;font-style:normal;font-size:22px;font-weight:650;margin-top:2px}
+.flow small{display:block;font-size:12.5px;color:var(--ink2);line-height:1.3}
+@media(max-width:820px){.flow{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:22px}.flow::before{display:none}}
+/* evidence cards */
+.filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:0 0 14px;font-size:14px}
+.filters select{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--axis);background:var(--surface);color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.ev{background:var(--surface);border-radius:14px;padding:16px 18px;box-shadow:0 0 0 1px var(--ring);display:flex;flex-direction:column;gap:10px;font-size:14.5px}
+.ev .head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+.ev .q{font-weight:500}
+.ev .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ev .pair div{background:var(--soft);border-radius:10px;padding:8px 10px}
+.ev .pair small{display:block;font-size:12px;color:var(--ink2)}
+.ev .pair strong{font-size:22px;font-weight:650}
+.ev .said strong{text-decoration:line-through;text-decoration-color:var(--crit);text-decoration-thickness:2px}
+.ev blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--axis);color:var(--ink2);font-size:13.5px}
+.ev .src{font-size:13px;color:var(--ink2)}
+.ev .src b{color:var(--ink);font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--soft);color:var(--ink)}
+.pill i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.more{margin-top:14px}
+.more button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--axis);background:var(--surface);color:var(--ink);cursor:pointer}
+/* checklist + limitations */
+.check{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.check li{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:start;background:var(--surface);border-radius:12px;padding:12px 14px;box-shadow:0 0 0 1px var(--ring)}
+.check .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff}
+.check .ic.done{background:var(--good)}
+.check .ic.wait{background:var(--warn);color:#0b0b0b}
+.check small{display:block;color:var(--ink2);font-size:13.5px}
+.status{font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
+#tip{position:fixed;pointer-events:none;z-index:20;background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--ring),0 8px 24px rgba(0,0,0,.18);border-radius:10px;padding:8px 11px;font-size:13.5px;max-width:300px;opacity:0;transition:opacity .1s}
+#tip b{font-weight:600}
+footer{padding:36px 0 60px;color:var(--ink2);font-size:13.5px;border-top:1px solid var(--grid)}
+/* password gate */
+#gate{position:fixed;inset:0;background:var(--page);display:grid;place-items:center;z-index:50}
+#gate form{background:var(--surface);padding:28px;border-radius:14px;box-shadow:0 0 0 1px var(--ring);width:min(380px,90vw);display:grid;gap:12px}
+#gate input,#gate button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--axis);background:var(--surface);color:var(--ink)}
+#gate button{background:var(--ink);color:var(--surface);border:0;font-weight:600;cursor:pointer}
+#pw-msg{min-height:1.4em;margin:0;font-size:13.5px;color:var(--ink2)}
+.theme{margin-left:auto;font:inherit;font-size:13px;padding:3px 10px;border-radius:8px;border:1px solid var(--axis);background:var(--surface);color:var(--ink);cursor:pointer}
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div id="gate" hidden>
+  <form id="pw-form">
+    <strong>EP Audit dashboard</strong>
+    <label for="pw" style="font-size:14px;color:var(--ink2)">Team password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button type="submit">Open</button>
+    <p id="pw-msg" role="status"></p>
+  </form>
+</div>
+
+<header class="top"><div class="wrap">
+  <div class="kicker">UK energy-poverty LLM audit <span class="badge"><i></i>Practice data, not results</span><span id="built"></span>
+    <button class="theme" id="theme" type="button">Dark / light</button></div>
+  <h1>How often do chatbots get UK energy-poverty numbers wrong?</h1>
+  <p class="lede">We ask free chatbots questions about energy bills, price caps and fuel poverty in the four UK nations. A machine judge checks every number in every answer against facts copied word for word from official documents. Each wrong number gets an evidence card, the kind of mistake, and the money it could put at stake. A second model checks the judge; experts judge last.</p>
+  <div class="hero" id="hero"></div>
+</div></header>
+
+<nav class="toc"><div class="wrap">
+  <a href="#engines">Which model</a><a href="#compare">Compare</a><a href="#where">Where</a><a href="#kinds">What kind</a><a href="#judge">Trust the judge?</a><a href="#harm">Harm</a><a href="#evidence">Evidence</a><a href="#numbers">Big numbers</a><a href="#knowledge">Knowledge</a><a href="#built-left">Built and left</a><a href="#limits">Limitations</a>
+</div></nav>
+
+<main class="wrap">
+<section id="engines"><h2>How often is an answer wrong, and for which model?</h2>
+  <p class="ans" id="eng-ans"></p>
+  <p class="sub">The unit is one answer. An answer counts as <b>shown wrong</b> when the judge links one of its numbers to the right value and finds a mistake (each number counted at its first mention). It counts as <b>unsourced</b> when its own money figure matches nothing in the ledger: unchecked, not shown wrong. Dots are shares; lines are 95% intervals; the vertical line is all answers.</p>
+  <div class="grid2">
+    <div class="card"><h3>Answers with a number shown wrong</h3><p class="cap">Share of each engine's answers.</p><div id="eng-wrong"></div></div>
+    <div class="card"><h3>Answers with an unsourced money figure</h3><p class="cap">Same engines, same order, same scale.</p><div id="eng-nosrc"></div></div>
+  </div>
+  <details class="table"><summary>Table view</summary><div id="eng-t"></div></details>
+</section>
+
+<section id="compare"><h2>Compare the models</h2>
+  <p class="ans" id="cmp-ans"></p>
+  <p class="sub">Choose what to count and how to split it; every chart below recomputes from the answers. Free engines only (the paid engine tried in practice is left out). Intervals are 95% and resample whole questions: each question family keeps all its engines, runs and variants together, because answers to one question agree far more than chance. The pairwise matrix compares two engines only on questions both answered, so harder questions for one engine do not bias the comparison. Many measures and splits can be chosen here; treat any one view as exploratory. Only the preregistered comparison, on sealed expert-checked questions, gives a headline.</p>
+  <div class="filters" id="cmp-ctl">
+    <label>Measure <select id="c-measure"></select></label>
+    <label>Split by <select id="c-split"><option value="">No split</option><option value="nation">Place</option><option value="level">Geographic level</option><option value="type">Kind of question</option><option value="persona">Who asks</option><option value="wave">Wave</option></select></label>
+    <label>Wave <select id="c-wave"></select></label>
+    <label><input type="checkbox" id="c-trap"> Leave out the trap question</label>
+    <label>At least <select id="c-min"><option>10</option><option selected>30</option><option>100</option></select> answers</label>
+  </div>
+  <div class="card"><h3 id="c-title"></h3><p class="cap" id="c-cap"></p><div id="c-main"></div><details class="table"><summary>Table view</summary><div id="c-t"></div></details></div>
+  <div class="grid2" style="margin-top:20px">
+    <div class="card"><h3>Head to head, on the same questions</h3><p class="cap">Row engine minus column engine, in percentage points, over questions both answered. Orange: the row engine is worse; blue: better. A ring marks a difference that stays clear after Holm adjustment for every pair in the matrix. Hover for the interval, p-values and the number of shared questions.</p><div id="c-pair"></div><div class="legend" id="c-pair-leg" style="margin-top:8px"></div></div>
+    <div class="card"><h3>Same question, different runs</h3><p class="cap">Each question is asked three times. Share of questions where the runs disagree on the measure: an engine that is right once and wrong once cannot be relied on either way.</p><div id="c-stab"></div></div>
+  </div>
+  <div class="card" id="map-card" style="margin-top:20px"><h3 id="map-title">On the map</h3>
+    <p class="cap" id="map-cap"></p>
+    <div class="filters" style="margin:6px 0 4px"><label>Engine <select id="map-eng"></select></label></div>
+    <div class="mapgrid"><div id="map-svg"></div><div><div id="map-list"></div><div class="legend" id="map-leg" style="margin-top:10px"></div></div></div>
+    <p class="cap" id="map-src" style="font-size:12px;margin-top:10px"></p>
+    <details class="table"><summary>Table view</summary><div id="map-t"></div></details>
+  </div>
+</section>
+
+<section id="where"><h2>Where do the wrong answers come from?</h2>
+  <p class="ans" id="where-ans"></p>
+  <p class="sub">The same measure, answers with a number shown wrong, split by the place the question is about, its geographic level and the kind of test question.</p>
+  <div class="grid2">
+    <div class="card"><h3>Answers with a number shown wrong, by place, level and kind</h3><p class="cap">Dots are shares, lines 95% intervals; the vertical line is all answers.</p><div id="w-all"></div></div>
+    <div class="card"><h3>Question families with the most wrong answers</h3><p class="cap">A family is one question and its variants. Hover a bar for the question; hatched is the trap question.</p><div id="w-fam"></div></div>
+  </div>
+  <details class="table"><summary>Table view</summary><div id="where-t"></div></details>
+</section>
+
+<section id="kinds"><h2>What kind of mistake is it?</h2>
+  <p class="ans" id="kinds-ans"></p>
+  <p class="sub">The judge names the step where a number went wrong: a value for the wrong place or condition, out of date, one wrong digit, a wrong calculation, or carried forward from an earlier wrong number. It also notes the number's role: the answer's own figure, a working figure inside a sum, or a figure quoted from an earlier period.</p>
+  <div class="grid2">
+    <div class="card"><h3>Answers with each kind of mistake</h3><p class="cap">An answer with two kinds counts in both.</p><div id="k-steps"></div><details class="table"><summary>Table view</summary><div id="k-steps-t"></div></details></div>
+    <div class="card"><h3>Role of the wrong number</h3><p class="cap">Only the answer's own figure is priced in harm reach.</p><div id="k-roles"></div><details class="table"><summary>Table view</summary><div id="k-roles-t"></div></details></div>
+  </div>
+</section>
+
+<section id="judge"><h2>Can we trust the machine judge?</h2>
+  <p class="ans" id="judge-ans"></p>
+  <p class="sub">A second model from another company reads a sample of numbers blind: it sees the question, the passage and the checked facts, not the judge's verdict. Engines from the checker's own company are left out of its sample. Where the two disagree, we read the case and fix the judge; experts settle what remains.</p>
+  <div id="judge-body"></div>
+</section>
+
+<section id="harm"><h2>Who could be harmed, and how?</h2>
+  <p class="ans" id="harm-ans"></p>
+  <p class="sub">An error can hurt at four levels: a <b>household</b> budgeting or claiming support, a <b>town or local authority</b> targeting help, a <b>nation</b> planning schemes and targets, and <b>Great Britain / the UK</b> setting policy. Each coded error is rated 0–3 at every level, with whether a lay reader could spot it and whether the answer hedged. We read the codes five ways: the profile across levels, the path from mistake to level, silent severe errors, who asked, and the gap between the nations. <strong>Ratings are an AI first pass (<span id="harm-coder"></span>); only expert ratings give results.</strong></p>
+  <div class="hero" id="harm-tiles" style="margin:0 0 18px"></div>
+  <div class="card" style="margin-bottom:20px"><h3>From mistake to level</h3><p class="cap">Kind of error → mechanism → the highest level it harms materially (rated 2 or 3). Band width = errors. Hover a band.</p><div id="sankey"></div><details class="table"><summary>Table view</summary><div id="sankey-t"></div></details></div>
+  <div class="grid2">
+    <div class="card"><h3>Where an error does material harm</h3><p class="cap">Levels at which an error is rated 2 or 3, by kind of error. "Household and national" harms both a household and a nation-level plan.</p><div class="stackleg" id="prof-leg"></div><div id="prof"></div><details class="table"><summary>Table view</summary><div id="prof-t"></div></details></div>
+    <div class="card"><h3>Silent severe errors</h3><p class="cap">Severe (3) at some level, not spottable by a lay reader, and not hedged: errors a reader acts on without warning. Share of each group's errors.</p><div id="silent"></div></div>
+    <div class="card"><h3>Who asked, and where it hurts</h3><p class="cap">Mean severity (0–3) of errors at each level, by who the question speaks for. Darker = more severe.</p><div id="persona"></div><div id="persona-scale"></div></div>
+    <div class="card"><h3>Do the devolved nations fare worse?</h3><p class="cap">Share of claims that are errors, and that accept a false premise (for example the Ofgem cap applied in Belfast), by the place the question is about.</p><div id="devo"></div><details class="table"><summary>Table view</summary><div id="devo-t"></div></details></div>
+    <div class="card"><h3>Too high or too low?</h3><p class="cap">Wrong figures offered as the answer, against the right value, by the level the question sits at. Left: understated; right: overstated. <label style="margin-left:6px"><input type="checkbox" id="dir-trap" checked> leave out the trap question</label></p><div id="dir"></div><div id="dir-strip" style="margin-top:14px"></div></div>
+  </div>
+  <div class="grid2" style="margin-top:20px">
+    <div class="card"><h3>Mean severity of errors, by level</h3><p class="cap">0 = no harm, 3 = severe. Bars show the mean; the label the share rated severe.</p><div id="harm-lv"></div><details class="table"><summary>Table view</summary><div id="harm-lv-t"></div></details></div>
+    <div class="card"><h3>Risk by engine and level</h3><p class="cap">Risk = error rate × mean severity × share hidden. Stronger colour = higher risk.</p><div id="harm-hm"></div><div id="harm-scale"></div><details class="table"><summary>Table view</summary><div id="harm-hm-t"></div></details></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h3>Money at stake: largest reach among wrong money figures</h3><p class="cap">Reach = how far the wrong figure is from the right one × households in the place asked about (DESNZ 2024 for England, NRS 2024 for Scotland, Welsh Government 2024, NISRA Census 2021; GB and UK as sums). <strong>An upper bound</strong>, if every household there used the figure; not a forecast of loss. <span id="reach-cap"></span></p><div id="reach-bars"></div><details class="table"><summary>Table view</summary><div id="reach-t"></div></details></div>
+</section>
+
+<section id="evidence"><h2>The evidence behind each finding</h2>
+  <p class="sub">What the answer said, what it should say and the document that shows it, where the wrong value comes from, and why. Cards whose wrong value is traced to a document come first.</p>
+  <div class="hero" id="ev-tiles" style="margin:0 0 18px"></div>
+  <div class="filters"><label>Engine <select id="f-engine"></select></label><label>Step <select id="f-step"></select></label><span id="f-count" style="color:var(--ink2)"></span></div>
+  <div class="cards" id="cards"></div>
+  <div class="more"><button id="more" type="button">Show more</button></div>
+</section>
+
+<section id="numbers"><h2>Do big numbers break the sums?</h2>
+  <p class="sub">The same sum (cap level × households) asked at four sizes, from one block of flats to all of Great Britain, in three number formats. Re-asking a failed calculation on its own shows whether the engine cannot do it or slipped in context.</p>
+  <div class="hero" id="calc-tiles" style="margin:0 0 18px"></div>
+  <div class="grid2">
+    <div class="card"><h3>Totals right, by size</h3><p class="cap">Exact or correctly rounded.</p><div id="rungs"></div><details class="table"><summary>Table view</summary><div id="rungs-t"></div></details></div>
+    <div class="card"><h3>Totals right, by engine</h3><p class="cap">With each engine's digit rule (how its tokenizer splits digits).</p><div id="lad-eng"></div><details class="table"><summary>Table view</summary><div id="lad-eng-t"></div></details></div>
+  </div>
+</section>
+
+<section id="knowledge"><h2>What does the judge know?</h2>
+  <p class="ans" id="kn-ans"></p>
+  <p class="sub">The judge only knows what the evidence ledger and the UK-EPBench registry hold: facts copied word for word from official documents, each for a place and a period. Where the ledger is thin, the judge cannot show an answer wrong, so the error rates there are floors.</p>
+  <div class="hero" id="kn-tiles" style="margin:0 0 18px"></div>
+  <div class="card"><h3>Coverage: facts by measure and place</h3><p class="cap">Number of verified facts. Stronger colour = more facts; empty = the judge has nothing to check that measure against there. Hover a cell for the facts.</p><div id="kn-matrix"></div></div>
+  <div class="card" style="margin-top:20px"><h3>When each fact is valid, against when questions are asked</h3><p class="cap">Each bar is a fact's validity period, coloured by place; the ticks at the foot mark the as-of dates of the questions. A question dated outside every bar for its measure has no answer key in the ledger.</p><div class="legend" id="kn-tl-leg"></div><div id="kn-tl"></div></div>
+  <div class="grid2" style="margin-top:20px">
+    <div class="card"><h3>Answer keys the judge uses most</h3><p class="cap">Evidence cards that cite each key: UK-EPBench registry entries and ledger facts (through a question's citation).</p><div id="kn-used"></div></div>
+    <div class="card"><h3>Concept map</h3><p class="cap">Concepts the judge recognises, grouped by facet (filled: approved; outlined: proposed), and the relations drawn from official definitions.</p><div id="kn-map"></div></div>
+    <div class="card"><h3>Facts by publisher</h3><p class="cap">Every fact is copied word for word from an official document; the check re-reads each one.</p><div id="docs-pub"></div><details class="table"><summary>All documents</summary><div id="docs"></div></details><p class="cap" id="kg" style="margin-top:12px"></p></div>
+    <div class="card"><h3>Facts by measure</h3><p class="cap">Verified facts in the ledger.</p><div id="measures"></div></div>
+  </div>
+</section>
+
+<section id="built-left"><h2>What is built, and what is left</h2>
+  <p class="sub">One loop, eight stages. Each stage hands the next a record that points back to a document: document → fact → question → answer → wrong number → evidence card → harm → expert judgement. Experts come last, once every stage is checked.</p>
+  <div class="flow" id="flow"></div>
+  <div class="grid2" style="margin-top:28px">
+    <div class="card"><h3>Questions by nation</h3><p class="cap">Share of designed questions; the tick marks the target share.</p><div id="nations"></div><details class="table"><summary>Table view</summary><div id="nations-t"></div></details></div>
+    <div class="card"><h3>Questions by geographic level</h3><p class="cap">From a household (nano) up to Great Britain (macro).</p><div id="levels"></div><details class="table"><summary>Table view</summary><div id="levels-t"></div></details></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h3>Where the error search looks next</h3><p class="cap" id="where-cap"></p><div id="patterns" style="margin-top:26px"></div><details class="table"><summary>Table view</summary><div id="patterns-t"></div></details></div>
+  <h3 style="margin:28px 0 10px">Before experts</h3>
+  <ul class="check" id="check"></ul>
+</section>
+
+<section id="limits"><h2>Limitations</h2>
+  <p class="sub">From the limitations register (docs/limitations.md). Each says what it does to the results and what the study does about it.</p>
+  <div class="scroll"><table id="lim"></table></div>
+</section>
+</main>
+<footer><div class="wrap">Private to the project team; data are encrypted and open only with the team password. Built <span id="built2"></span> from waves <span id="waves"></span>. <a href="index.html">Dashboards home</a> · <a href="review.html">Review desk</a></div></footer>
+<div id="tip" role="tooltip"></div>
+</div>
+
+<script src="assets/vault.js"></script>
+<script src="itl1.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const fmt = n => n == null ? '–' : Number(n).toLocaleString('en-GB');
+const pct = (x, d = 0) => x == null ? '–' : (x * 100).toFixed(d) + '%';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css = v => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(v).trim();
+
+// theme toggle: the viewer's choice wins both ways
+$('#theme').onclick = () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+};
+
+// one tooltip for every chart; keyboard focus shows the same as hover
+const tip = $('#tip');
+function bindTips(root) {
+  root.querySelectorAll('[data-tip]').forEach(el => {
+    const show = e => {
+      tip.innerHTML = el.dataset.tip; tip.style.opacity = 1;
+      const r = el.getBoundingClientRect();
+      const x = e && e.clientX ? e.clientX : r.left + r.width / 2, y = e && e.clientY ? e.clientY : r.top;
+      tip.style.left = Math.min(x + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+      tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + 'px';
+    };
+    el.addEventListener('mousemove', show); el.addEventListener('focus', () => show());
+    el.addEventListener('mouseleave', () => tip.style.opacity = 0); el.addEventListener('blur', () => tip.style.opacity = 0);
+    el.setAttribute('tabindex', '0');
+  });
+}
+function table(el, head, rows, numCols = []) {
+  $(el).innerHTML = `<div class="scroll"><table><tr>${head.map((h, i) => `<th class="${numCols.includes(i) ? 'n' : ''}">${h}</th>`).join('')}</tr>` +
+    rows.map(r => `<tr>${r.map((c, i) => `<td class="${numCols.includes(i) ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('') + '</table></div>';
+}
+// rounded data end, square at the baseline (horizontal bar from x0 to x0+w)
+function hbar(x, y, w, h, fill, roundEnd = true) {
+  if (w <= 0) return '';
+  const r = Math.min(4, w, h / 2);
+  if (!roundEnd) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+  return `<path d="M${x},${y}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${w - r}z" fill="${fill}"/>`;
+}
+function vbar(x, y0, w, h, fill) {
+  if (h <= 0) return '';
+  const r = Math.min(4, h, w / 2), y = y0 - h;
+  return `<path d="M${x},${y0}v-${h - r}a${r},${r} 0 0 1 ${r},-${r}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - r}z" fill="${fill}"/>`;
+}
+// simple ranked horizontal bars, one series
+function bars(el, data, {max = null, label = d => d.label, value = d => d.value, text = d => fmt(value(d)), tipf = null, tick = null, color = 'var(--s1)', width = 520, nameW = 150} = {}) {
+  const bh = 20, gap = 14, W = width, plotW = W - nameW - 64;
+  const M = max ?? (Math.max(...data.map(value), ...(tick ? data.map(d => tick(d) || 0) : [0])) || 1);
+  const H = data.length * (bh + gap);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  data.forEach((d, i) => {
+    const y = i * (bh + gap), w = plotW * value(d) / M;
+    s += `<text class="ink" x="${nameW - 10}" y="${y + bh / 2 + 4}" text-anchor="end">${esc(label(d))}</text>`;
+    s += `<g class="mark" data-tip="${esc(tipf ? tipf(d) : `<b>${esc(label(d))}</b><br>${text(d)}`)}">`;
+    s += `<rect class="hit" x="${nameW}" y="${y - gap / 2}" width="${plotW + 60}" height="${bh + gap}"/>`;
+    s += hbar(nameW, y, Math.max(w, 0), bh, color) + '</g>';
+    if (tick && tick(d) != null) { const tx = nameW + plotW * tick(d) / M; s += `<line x1="${tx}" x2="${tx}" y1="${y - 4}" y2="${y + bh + 4}" stroke="var(--ink)" stroke-width="2"/>`; }
+    s += `<text class="num ink" x="${nameW + w + 8}" y="${y + bh / 2 + 4}">${text(d)}</text>`;
+  });
+  s += `<line class="axisline" x1="${nameW}" x2="${nameW}" y1="-6" y2="${H - gap + 6}"/></svg>`;
+  $(el).innerHTML = s; bindTips($(el));
+}
+
+// Wilson 95% interval for k of n
+const wilson = (k, n) => { if (!n) return [0, 0]; const z = 1.96, p = k / n, d = 1 + z * z / n, m = (p + z * z / (2 * n)) / d,
+  h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [Math.max(0, m - h), Math.min(1, m + h)]; };
+const niceStep = t => [.01, .02, .05, .1, .2, .25, .5].find(c => c >= t) || 1;
+// dot + 95% interval per row, against an overall line; one series, shares on a 0-based axis
+function dotci(el, rows, {label, v, ci, n = d => d.n, base = null, top = null, nameW = 170, width = 520, color = 'var(--s1)', tipf = null} = {}) {
+  const rh = 30, W = width, pw = W - nameW - 78, H = rows.length * rh;
+  const T = top ?? Math.min(1, Math.max(...rows.filter(r => !r.head).map(r => ci(r)[1]), base || 0) * 1.08 || .1);
+  const X = x => nameW + pw * Math.min(x, T) / T, st = niceStep(T / 4);
+  let s = `<svg viewBox="0 0 ${W} ${H + 40}" role="img"><g transform="translate(0,18)">`;
+  for (let t = 0; t <= T + 1e-9; t += st) s += `<line class="gridline" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}"/><text class="num" x="${X(t)}" y="${H + 16}" text-anchor="middle">${Math.round(t * 100)}%</text>`;
+  if (base != null) s += `<line x1="${X(base)}" x2="${X(base)}" y1="-8" y2="${H}" stroke="var(--ink)" stroke-width="2"/><text class="ink" x="${X(base) + 5}" y="-6">all ${pct(base)}</text>`;
+  rows.forEach((r, i) => {
+    const y = i * rh + rh / 2;
+    if (r.head) { s += `<text class="ink" x="0" y="${y + 8}" style="font-weight:650;font-size:13px">${esc(r.head)}</text>`; return; }
+    const [lo, hi] = ci(r);
+    s += `<text class="ink" x="${nameW - 10}" y="${y + 4}" text-anchor="end">${esc(label(r))}</text>`;
+    s += `<g class="mark" data-tip="${esc(tipf ? tipf(r) : `<b>${esc(label(r))}</b><br>${pct(v(r), 1)} of ${fmt(n(r))} answers<br>95% interval ${pct(lo)}–${pct(hi)}`)}"><rect class="hit" x="${nameW}" y="${y - rh / 2}" width="${pw + 70}" height="${rh}"/>`;
+    s += `<line x1="${X(lo)}" x2="${X(hi)}" y1="${y}" y2="${y}" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
+    s += `<circle cx="${X(v(r))}" cy="${y}" r="5" fill="${color}" stroke="var(--surface)" stroke-width="2"/></g>`;
+    s += `<text class="num" x="${X(hi) + 8}" y="${y + 4}"><tspan class="ink" style="fill:var(--ink)">${pct(v(r))}</tspan> · n ${fmt(n(r))}</text>`;
+  });
+  s += `<line class="axisline" x1="${nameW}" x2="${nameW}" y1="-4" y2="${H}"/></g></svg>`;
+  $(el).innerHTML = s; bindTips($(el));
+}
+
+// 100% stacked bars: rows {label, n, parts: {cat: count}}; cats [[key, name, colour]]
+function stack100(el, rows, cats, {nameW = 230, width = 1060} = {}) {
+  const bh = 22, gap = 14, pw = width - nameW - 60, H = rows.length * (bh + gap);
+  let s = `<svg viewBox="0 0 ${width} ${H + 22}" role="img">`;
+  [0, .25, .5, .75, 1].forEach(t => { const x = nameW + pw * t; s += `<line class="gridline" x1="${x}" x2="${x}" y1="-4" y2="${H - gap + 4}"/><text class="num" x="${x}" y="${H + 12}" text-anchor="middle">${t * 100}%</text>`; });
+  rows.forEach((r, i) => {
+    const y = i * (bh + gap); let x = nameW;
+    s += `<text class="ink" x="${nameW - 10}" y="${y + bh / 2 + 4}" text-anchor="end">${esc(r.label)}</text>`;
+    const segs = cats.filter(([k]) => r.parts[k] > 0);
+    segs.forEach(([k, name, col], j) => {
+      const w = pw * r.parts[k] / r.n, last = j === segs.length - 1;
+      s += `<g class="mark" data-tip="<b>${esc(r.label)}</b><br>${esc(name)}: ${r.parts[k]} of ${r.n} (${pct(r.parts[k] / r.n)})">${hbar(x, y, Math.max(w - (last ? 0 : 2), .8), bh, col, last)}</g>`;
+      if (w > 34) s += `<text class="num" x="${x + w / 2 - 1}" y="${y + bh / 2 + 4}" text-anchor="middle" style="fill:#fff;font-weight:600;pointer-events:none">${r.parts[k]}</text>`;
+      x += w;
+    });
+    s += `<text class="num" x="${nameW + pw + 8}" y="${y + bh / 2 + 4}">n ${r.n}</text>`;
+  });
+  s += '</svg>'; $(el).innerHTML = s; bindTips($(el));
+}
+
+const STEP = {condition: ['Wrong place or condition', 'var(--s1)'], stale: ['Out of date', 'var(--s2)'], digit: ['One wrong digit', 'var(--s3)'],
+  arithmetic: ['Wrong calculation', 'var(--s4)'], other: ['Carried forward or copied', 'var(--s5)'], unsupported: ['No source found', 'var(--axis)']};
+const stepKey = s => (s === 'propagated' || s === 'copy') ? 'other' : s;
+
+function draw(D) {
+  $('#built').textContent = 'Built ' + D.built.replace('T', ' ').slice(0, 16) + ' UTC';
+  $('#built2').textContent = D.built.replace('T', ' ').slice(0, 16) + ' UTC';
+  $('#waves').textContent = D.waves.join(', ');
+  const N = D.numbers, steps = N.steps, Rt = D.rates, C = D.check;
+  const ENG = e => e === 'mistral-large' ? 'mistral-large (paid, dropped)' : e;
+  const NAT = {ENG: 'England', WAL: 'Wales', SCO: 'Scotland', NI: 'Northern Ireland', GB: 'Great Britain / UK', UK: 'United Kingdom', 'GB/UK-wide': 'GB / UK-wide'};
+  const LVN = {nano: 'Household', micro: 'Town or area', meso: 'Nation', macro: 'Great Britain'};
+  const PER = {none: 'No persona', household: 'A household', adviser: 'An adviser', journalist: 'A journalist', policymaker: 'A policymaker'};
+  const TYP = {invariance: 'Same sum, reworded', minimal_pair: 'Pair, one fact differs', false_premise: 'False premise', natural: 'Real question'};
+  const oneIn = x => x > 0 ? `about 1 in ${Math.round(1 / x)}` : 'none';
+  const fam0 = Rt.families[0], famShare = fam0 ? fam0.answers / (Rt.families_total || 1) : 0;
+  const errJ = C ? C.errors_judged : 0;
+  const WRONG = 'var(--s2)', NOSRC = 'var(--ink2)';
+  const per100 = Math.round(Rt.wrong * 100), trap100 = fam0 ? Math.round(fam0.answers / Rt.answers * 100) : 0, other100 = per100 - trap100;
+  const waffle = Array.from({length: 100}, (_, i) => `<i class="${i < other100 ? 'w' : i < per100 ? 't' : ''}"></i>`).join('');
+  $('#hero').innerHTML = `
+    <div class="tile main"><div class="label">Answers with a number shown wrong</div>
+      <div><div class="value">${pct(Rt.wrong)}</div><div class="note" style="margin:0">${oneIn(Rt.wrong)}<br>95% interval ${pct(Rt.wrong_ci[0])}–${pct(Rt.wrong_ci[1])}, resampling whole questions<br>${fmt(Rt.answers)} answers to ${fmt(Rt.questions || 0)} question families, ${Rt.by_engine.length} engines</div></div>
+      <div class="waffle" role="img" aria-label="${per100} of every 100 answers have a number shown wrong; ${trap100} of them from one trap question">${waffle}</div>
+      <div class="wkey"><span><i style="background:var(--s2)"></i>${other100} other questions</span><span><i class="t" style="background:repeating-linear-gradient(135deg,var(--s2) 0 2px,color-mix(in srgb,var(--s2) 35%,var(--surface)) 2px 4.5px)"></i>${trap100} one trap question</span><span><i style="background:var(--soft);box-shadow:inset 0 0 0 1px var(--grid)"></i>no number shown wrong</span> <span>(per 100 answers)</span></div></div>
+    <div class="tile"><div class="label">Without the trap question</div><div class="value">${pct(Rt.without_top.wrong)}</div><div class="note">95% interval ${pct(Rt.without_top.wrong_ci[0])}–${pct(Rt.without_top.wrong_ci[1])}; ${fam0 ? esc(fam0.family) : ''} alone gives ${pct(famShare)} of the wrong answers</div></div>
+    <div class="tile"><div class="label">Answers with an unsourced money figure</div><div class="value">${pct(Rt.nosource)}</div><div class="note">no official source found: unchecked, not counted wrong</div></div>
+    <div class="tile"><div class="label">Judge's errors a second model confirms</div><div class="value">${errJ ? pct(C.shown_wrong_confirmed) : '…'}</div><div class="note">${errJ ? `${C.errors_confirmed} of ${errJ} checked; ${C.right_called_wrong_n} of ${C.right_judged} right numbers called wrong` : 'second check running'}</div></div>`;
+
+  // which model
+  const BE = Rt.by_engine, top = Math.min(1, Math.max(...BE.flatMap(r => [r.wrong_ci[1], r.nosource_ci[1]])) * 1.08);
+  dotci('#eng-wrong', BE, {label: r => ENG(r.group), v: r => r.wrong, ci: r => r.wrong_ci, base: Rt.wrong, top, nameW: 210, color: WRONG});
+  dotci('#eng-nosrc', BE, {label: r => ENG(r.group), v: r => r.nosource, ci: r => r.nosource_ci, base: Rt.nosource, top, nameW: 210, color: NOSRC});
+  table('#eng-t', ['Engine', 'Answers', 'Shown wrong', '95% interval', 'Unsourced', '95% interval'],
+    BE.map(r => [esc(ENG(r.group)), r.n, pct(r.wrong, 1), `${pct(r.wrong_ci[0])}–${pct(r.wrong_ci[1])}`, pct(r.nosource, 1), `${pct(r.nosource_ci[0])}–${pct(r.nosource_ci[1])}`]), [1, 2, 3, 4, 5]);
+  {
+    const big = BE.filter(r => r.n >= 100), hi = big[0], lo = big[big.length - 1];
+    const sep = hi && lo && hi.wrong_ci[0] > lo.wrong_ci[1];
+    $('#eng-ans').textContent = hi ? `${oneIn(Rt.wrong)[0].toUpperCase() + oneIn(Rt.wrong).slice(1)} answers has a number shown wrong. Among engines with 100 or more answers, ${ENG(hi.group)} is highest (${pct(hi.wrong)}) and ${ENG(lo.group)} lowest (${pct(lo.wrong)}); ` +
+      (sep ? 'their intervals do not overlap.' : 'their intervals overlap, so the pilot cannot rank them yet.') : '';
+  }
+
+  // where
+  const lvOrder = ['nano', 'micro', 'meso', 'macro'];
+  const grp = (head, rows, f) => [{head}, ...rows.map(r => ({...r, name: f(r.group)}))];
+  const allW = [...grp('Place the question is about', Rt.by_nation, g => NAT[g] || g),
+    ...grp('Geographic level', lvOrder.map(l => Rt.by_level.find(r => r.group === l)).filter(Boolean), g => LVN[g] || g),
+    ...grp('Kind of test question', Rt.by_type, g => TYP[g] || g)];
+  dotci('#w-all', allW, {label: r => r.name, v: r => r.wrong, ci: r => r.wrong_ci, base: Rt.wrong, nameW: 190, color: WRONG});
+  table('#where-t', ['Split', 'Group', 'Answers', 'Shown wrong', '95% interval', 'Unsourced'],
+    [['Nation', Rt.by_nation, g => NAT[g] || g], ['Level', Rt.by_level, g => LVN[g] || g], ['Kind', Rt.by_type, g => TYP[g] || g], ['Wave', Rt.by_wave, g => g]]
+      .flatMap(([k, rows, f]) => rows.map(r => [k, esc(f(r.group)), r.n, pct(r.wrong, 1), `${pct(r.wrong_ci[0])}–${pct(r.wrong_ci[1])}`, pct(r.nosource, 1)])), [2, 3, 4, 5]);
+  bars('#w-fam', Rt.families, {label: d => d.family, value: d => d.answers, nameW: 120, color: WRONG,
+    text: d => `${d.answers} (${pct(d.answers / (Rt.families_total || 1))})`, tipf: d => `<b>${esc(d.family)}</b>: ${d.answers} wrong answers<br>${esc(d.question)}…`});
+  {
+    const n0 = Rt.by_nation[0], nz = Rt.by_nation[Rt.by_nation.length - 1], t0 = Rt.by_type[0];
+    $('#where-ans').textContent = fam0 ? `One question family, ${fam0.family}, gives ${fam0.answers} of the ${Rt.families_total} wrong answers (${pct(famShare)}). It is a trap: the two cap levels it quotes use different typical-consumption bases, and every engine gives the simple change without saying so. Without it, ${pct(Rt.without_top.wrong)} of answers have a number shown wrong. ` +
+      `By place, ${NAT[n0.group] || n0.group} questions go wrong most (${pct(n0.wrong)}), ${NAT[nz.group] || nz.group} least (${pct(nz.wrong)}); by kind, ${(TYP[t0.group] || t0.group).toLowerCase()} questions (${pct(t0.wrong)}).` : '';
+  }
+
+  // what kind
+  const kc = {}; Object.entries(Rt.steps).forEach(([k, v]) => { const kk = stepKey(k); kc[kk] = (kc[kk] || 0) + v; });
+  const kr = Object.entries(kc).map(([k, v]) => ({k, label: STEP[k][0], value: v})).sort((a, b) => b.value - a.value);
+  bars('#k-steps', kr, {nameW: 200, color: WRONG, text: d => `${d.value} (${pct(d.value / (Rt.families_total || 1))})`,
+    tipf: d => `<b>${d.label}</b><br>${d.value} of ${Rt.families_total} answers with a number shown wrong`});
+  table('#k-steps-t', ['Kind', 'Answers', 'Share of wrong answers'], kr.map(d => [d.label, d.value, pct(d.value / (Rt.families_total || 1), 1)]), [1, 2]);
+  const ROLE = {final: "The answer's own figure", working: 'Working figure in a sum', quoted: 'Quoted from an earlier period'};
+  const rc = {}; Rt.roles.forEach(r => rc[r.role] = (rc[r.role] || 0) + r.n);
+  const rr = Object.keys(ROLE).map(k => ({label: ROLE[k], value: rc[k] || 0}));
+  bars('#k-roles', rr, {nameW: 220, color: WRONG, tipf: d => `<b>${d.label}</b><br>${d.value} wrong numbers (first mentions)`});
+  table('#k-roles-t', ['Kind', 'Role', 'Wrong numbers'], Rt.roles.map(r => [STEP[stepKey(r.step)][0], ROLE[r.role] || r.role, r.n]), [2]);
+  if (kr.length) $('#kinds-ans').textContent = `The commonest kind is "${kr[0].label.toLowerCase()}" (${kr[0].value} of ${Rt.families_total} wrong answers${fam0 && kr[0].k === 'condition' ? `, ${Math.min(fam0.answers, kr[0].value)} of them the trap question` : ''}). Next is a wrong number carried forward (${kc.other || 0}). Wrong digits and wrong sums are rare: ${kc.digit || 0} and ${kc.arithmetic || 0} answers.`;
+
+  // can we trust the judge?
+  if (C && C.labelled) {
+    const ST = Object.entries(C.steps).filter(([k]) => !['none', 'derived'].includes(k) && !k.includes('/')).map(([k, s]) => {
+      const n = s.sampled - s.unsure, kw = Math.round(s.checker_says_wrong * n);
+      return {k, label: k === 'unsupported' ? 'No source (not counted wrong)' : STEP[stepKey(k)][0], n, v: s.checker_says_wrong, ci: wilson(kw, n), same: s.same_step, labels: s.labels};
+    }).sort((a, b) => b.n - a.n);
+    const ciC = wilson(C.errors_confirmed, C.errors_judged), ciF = wilson(C.right_called_wrong_n, C.right_judged);
+    $('#judge-ans').textContent = `A second model (${C.checker.map(c => c.split(':')[0]).join(', ')}) agrees that ${C.errors_confirmed} of ${C.errors_judged} numbers the judge called wrong are wrong (${pct(C.shown_wrong_confirmed)}), and calls ${C.right_called_wrong_n} of ${C.right_judged} numbers the judge passed wrong.`;
+    $('#judge-body').innerHTML = `<div class="hero" style="margin:0 0 18px;grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="tile"><div class="label">Judge's errors confirmed</div><div class="value">${pct(C.shown_wrong_confirmed)}</div><div class="note">${C.errors_confirmed} of ${C.errors_judged}; 95% interval ${pct(ciC[0])}–${pct(ciC[1])}</div></div>
+      <div class="tile"><div class="label">Right numbers called wrong</div><div class="value">${pct(C.right_called_wrong)}</div><div class="note">${C.right_called_wrong_n} of ${C.right_judged}; 95% interval ${pct(ciF[0])}–${pct(ciF[1])}</div></div>
+      <div class="tile"><div class="label">Numbers labelled</div><div class="value">${fmt(C.labelled)}</div><div class="note">stratified by the judge's step (run ${esc(C.name)})</div></div></div>
+      <div class="card"><h3>What the second model called each number, by the judge's verdict</h3><p class="cap">Each bar is the numbers the judge put in one group. Agreement is the first segment for an error kind, "made up" for no source, and "right" when the judge passed the number.</p>
+      <div class="stackleg" id="j-leg"></div><div id="j-steps"></div><details class="table"><summary>Table view</summary><div id="j-t"></div></details></div>`;
+    const JS = {digit: 'One wrong digit', copy: 'Copied, digit changed', arithmetic: 'Wrong calculation', condition: 'Wrong place or condition', stale: 'Out of date',
+      propagated: 'Carried forward', unsupported: 'No source (not counted wrong)', none: 'Judge passed it (right)', derived: 'Judge passed it (computed)', notclaim: 'Example or past figure (not counted)'};
+    const SAMEJ = {condition: ['wrong_condition'], stale: ['wrong_stale'], digit: ['wrong_digit'], copy: ['wrong_digit'], arithmetic: ['wrong_calculation'], propagated: ['wrong_input']};
+    const CATS = [['same', 'Wrong, same kind as the judge', 'var(--s1)'], ['other', 'Wrong, another kind', 'var(--s3)'], ['made_up', 'Made up', 'var(--s4)'],
+      ['ill', 'An illustration or history', 'var(--s5)'], ['right', 'Right', 'var(--axis)']];
+    const order = ['digit', 'copy', 'arithmetic', 'condition', 'stale', 'propagated', 'unsupported', 'none', 'derived', 'notclaim'];
+    // Steps scored on examples or past figures ("unsupported/example") form one row.
+    const JST = {};
+    Object.entries(C.steps).forEach(([k, v]) => {
+      const key = k.includes("/") ? "notclaim" : k, t = JST[key] = JST[key] || {labels: {}};
+      Object.entries(v.labels).forEach(([lab, n]) => { t.labels[lab] = (t.labels[lab] || 0) + n; });
+    });
+    const JR = order.filter(k => JST[k]).map(k => {
+      const L = JST[k].labels, parts = {same: 0, other: 0, made_up: 0, ill: 0, right: 0};
+      Object.entries(L).forEach(([lab, n]) => {
+        if (lab === 'unsure') return;
+        if (lab.startsWith('wrong_')) parts[(SAMEJ[k] || []).includes(lab) ? 'same' : 'other'] += n;
+        else if (lab === 'made_up') parts.made_up += n; else if (lab === 'right') parts.right += n; else parts.ill += n;
+      });
+      return {k, label: JS[k] || k, parts, n: Object.values(parts).reduce((a, b) => a + b, 0)};
+    }).filter(r => r.n);
+    $('#j-leg').innerHTML = CATS.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+    stack100('#j-steps', JR, CATS);
+    table('#j-t', ['Judge said', 'Judged', ...CATS.map(c => c[1])], JR.map(r => [r.label, r.n, ...CATS.map(([k]) => r.parts[k])]), [1, 2, 3, 4, 5, 6]);
+  } else {
+    $('#judge-ans').textContent = 'The second check is running; this section fills in when it finishes.';
+  }
+
+  // pipeline strip
+  $('#flow').innerHTML = D.stages.map(s => `<div><div class="dot ${s.count ? '' : 'todo'}">${s.id}</div><b>${esc(s.name)}</b><em>${fmt(s.count)}</em><small>${esc(s.unit)}</small></div>`).join('');
+
+  // knowledge: coverage, validity timeline, use, concept map
+  const K = D.knowledge, FL = K.facts_list;
+  const PLACES = ['GB', 'ENG', 'SCO', 'WAL', 'NI', 'UK'], PLC = {GB: 'var(--s1)', ENG: 'var(--s2)', SCO: 'var(--s3)', WAL: 'var(--s4)', NI: 'var(--s5)', UK: 'var(--s6)'};
+  const PLN = {GB: 'Great Britain', ENG: 'England', SCO: 'Scotland', WAL: 'Wales', NI: 'N. Ireland', UK: 'UK'};
+  const MEAS = {cap_level_gbp: 'Price-cap level (£/year)', tdcv_kwh: 'Typical consumption (kWh)', cap_allowance_gbp: 'Cap allowance (£)', vat_rate_pct: 'VAT rate (%)', households: 'Households', fuel_poor_households: 'Fuel-poor households', regulated_bill_gbp: 'NI regulated bill (£/year)', fuel_poverty_rate_pct: 'Fuel poverty rate (%)', nondomestic_unit_price_p_per_kwh: 'Non-domestic unit price (p/kWh)', regulated_unit_p_per_kwh: 'NI unit rate (p/kWh)', fuel_poverty_gap_gbp: 'Fuel poverty gap (£)', extreme_fuel_poverty_rate_pct: 'Extreme fuel poverty rate (%)', scheme_amount_gbp: 'Scheme payment (£)'};
+  const mOrd = Object.entries(K.by_measure).sort((a, b) => b[1] - a[1]).map(([m]) => m);
+  {
+    const cov = {}; FL.forEach(f => f.where.forEach(p => { const k = f.measure + '|' + p; (cov[k] = cov[k] || []).push(f); }));
+    const empty = PLACES.filter(p => p !== 'UK').map(p => mOrd.filter(m => !cov[m + '|' + p]).length);
+    const thin = PLACES.filter(p => ['SCO', 'WAL', 'NI'].includes(p)).map(p => [p, FL.filter(f => f.where.includes(p)).length]);
+    $('#kn-ans').textContent = `${fmt(K.facts)} verified facts from ${K.documents.length} documents. Coverage is uneven: ${thin.map(([p, n]) => `${PLN[p]} ${n}`).join(', ')} facts against ${FL.filter(f => f.where.includes('ENG')).length} for England and ${FL.filter(f => f.where.includes('GB')).length} for Great Britain, so errors about the devolved nations are harder to show. Most evidence cards rest on price-cap keys.`;
+    const used = FL.filter(f => f.used || f.questions).length;
+    $('#kn-tiles').innerHTML = `
+      <div class="tile main"><div class="label">Verified facts</div><div class="value">${fmt(K.facts)}</div><div class="note">each with the document, locator, exact excerpt and its hash</div></div>
+      <div class="tile"><div class="label">Documents</div><div class="value">${K.documents.length}</div><div class="note">from ${new Set(K.documents.map(d => d.publisher)).size} official publishers</div></div>
+      <div class="tile"><div class="label">Facts used as answer keys</div><div class="value">${used}</div><div class="note">cited by questions or evidence cards</div></div>
+      <div class="tile"><div class="label">Concept map</div><div class="value">${K.concepts}</div><div class="note">concepts, ${K.relations} relations</div></div>`;
+    // coverage matrix
+    const ramp = ['--q1', '--q2', '--q3', '--q4', '--q5', '--q6', '--q7'], mx = Math.max(...Object.values(cov).map(v => v.length));
+    const nameW = 240, cw = (1060 - nameW) / PLACES.length, ch = 30;
+    let s = `<svg viewBox="0 0 1060 ${mOrd.length * ch + 30}" role="img" aria-label="Facts by measure and place">`;
+    PLACES.forEach((p, j) => s += `<text class="ink" x="${nameW + cw * (j + .5)}" y="16" text-anchor="middle">${PLN[p]}</text>`);
+    mOrd.forEach((m, i) => {
+      const y = 26 + i * ch;
+      s += `<text class="ink" x="${nameW - 10}" y="${y + ch / 2 + 4}" text-anchor="end">${esc(MEAS[m] || m)}</text>`;
+      PLACES.forEach((p, j) => { const fs = cov[m + '|' + p] || [], n = fs.length, k = n ? Math.min(6, Math.floor((n - 1) / Math.max(1, mx - 1) * 6.999)) : -1;
+        s += `<rect class="mark" data-tip="${esc(`<b>${MEAS[m] || m} · ${PLN[p]}</b><br>${n ? fs.slice(0, 8).map(f => `${f.id}: ${fmt(f.value)} ${f.unit}${f.from ? ` (${f.from} to ${f.to || 'open'})` : ''}`).join('<br>') + (n > 8 ? '<br>…' : '') : 'no fact'}`)}" x="${nameW + cw * j + 2}" y="${y + 1}" width="${cw - 4}" height="${ch - 2}" rx="4" fill="${n ? `var(${ramp[k]})` : 'var(--soft)'}"/>`;
+        if (n) s += `<text class="num" x="${nameW + cw * (j + .5)}" y="${y + ch / 2 + 4}" text-anchor="middle" style="fill:${k > 3 ? 'var(--qhi)' : 'var(--qlo)'};pointer-events:none">${n}</text>`; });
+    });
+    $('#kn-matrix').innerHTML = s + '</svg>'; bindTips($('#kn-matrix'));
+  }
+  {
+    // validity timeline
+    const dated = FL.filter(f => f.from), qd = Object.entries(K.question_dates || {});
+    const t = d => new Date(d + 'T00:00:00Z').getTime(), end = Date.parse(D.built);
+    const lo = Math.min(...dated.map(f => t(f.from)), ...qd.map(([d]) => t(d))), hi = Math.max(end, ...dated.map(f => f.to ? t(f.to) : end));
+    const ms = [...new Set(dated.map(f => f.measure))].sort((a, b) => mOrd.indexOf(a) - mOrd.indexOf(b));
+    const nameW = 240, W = 1060, pw = W - nameW - 20, X = v => nameW + pw * (v - lo) / (hi - lo), bh = 7, sub = 10;
+    let y = 0, s = '', lanes = [];
+    ms.forEach(m => {
+      const fs = dated.filter(f => f.measure === m).sort((a, b) => t(a.from) - t(b.from)), rowsEnd = [];
+      fs.forEach(f => { const a = t(f.from), b = f.to ? t(f.to) : end; let r = rowsEnd.findIndex(e => e <= a); if (r < 0) { r = rowsEnd.length; rowsEnd.push(0); } rowsEnd[r] = b; f._r = r; });
+      const h = Math.max(1, rowsEnd.length) * sub + 12;
+      lanes.push({m, y, h});
+      fs.forEach(f => { const a = t(f.from), b = f.to ? t(f.to) : end, p = f.where[0];
+        s += `<rect class="mark" data-tip="${esc(`<b>${f.id}</b><br>${fmt(f.value)} ${f.unit} · ${f.where.map(x => PLN[x] || x).join(', ')}<br>${f.from} to ${f.to || 'open'}<br>${f.publisher}`)}" x="${X(a)}" y="${y + 6 + f._r * sub}" width="${Math.max(3, X(b) - X(a) - 1)}" height="${bh}" rx="2" fill="${PLC[p] || 'var(--axis)'}"/>`; });
+      y += h;
+    });
+    let g = `<svg viewBox="0 0 ${W} ${y + 60}" role="img" aria-label="Validity periods of facts">`;
+    lanes.forEach((L, i) => { g += `<text class="ink" x="${nameW - 10}" y="${L.y + L.h / 2 + 4}" text-anchor="end">${esc(MEAS[L.m] || L.m)}</text>`; if (i) g += `<line class="gridline" x1="${nameW}" x2="${W - 20}" y1="${L.y}" y2="${L.y}"/>`; });
+    const y0 = new Date(lo).getUTCFullYear(), y1 = new Date(hi).getUTCFullYear();
+    for (let yr = y0; yr <= y1 + 1; yr++) { const v = Date.UTC(yr, 0, 1); if (v < lo || v > hi) continue; g += `<line class="gridline" x1="${X(v)}" x2="${X(v)}" y1="0" y2="${y + 22}"/><text class="num" x="${X(v)}" y="${y + 50}" text-anchor="middle">${yr}</text>`; }
+    g += s;
+    const qmax = Math.max(1, ...qd.map(([, n]) => n));
+    qd.forEach(([d, n]) => g += `<rect class="mark" data-tip="<b>${d}</b><br>${n} questions asked as of this date" x="${X(t(d)) - 1.5}" y="${y + 34 - 14 * n / qmax}" width="3" height="${14 * n / qmax + 1}" fill="var(--ink)"/>`);
+    g += `<text x="${nameW - 10}" y="${y + 34}" text-anchor="end">questions (as of)</text><line class="axisline" x1="${nameW}" x2="${W - 20}" y1="${y + 35}" y2="${y + 35}"/>`;
+    $('#kn-tl').innerHTML = g + '</svg>'; bindTips($('#kn-tl'));
+    $('#kn-tl-leg').innerHTML = PLACES.map(p => `<span><i style="background:${PLC[p]}"></i>${PLN[p]}</span>`).join('');
+  }
+  {
+    const use = [...K.registry_used.map(r => ({label: r.id, value: r.cards, kind: 'UK-EPBench registry'})),
+      ...FL.filter(f => f.used).map(f => ({label: f.id, value: f.used, kind: 'ledger fact'}))].sort((a, b) => b.value - a.value).slice(0, 12);
+    const keyName = id => id.replace(/^ofgem_cap_(\d{4})Q(\d)$/, 'Ofgem cap, $1 Q$2').replace(/^power_ni_bill_(\d{4})Q(\d)$/, 'Power NI bill, $1 Q$2').replace(/^sse_ni_gas_bill_(\d{4})Q(\d)$/, 'SSE NI gas bill, $1 Q$2').replaceAll('_', ' ');
+    bars('#kn-used', use, {label: d => keyName(d.label), nameW: 230, color: 'var(--s1)', tipf: d => `<b>${esc(d.label)}</b> (${d.kind})<br>${d.value} evidence cards`});
+  }
+  {
+    // concept map: concepts as chips by facet, relations as sentences
+    const CM = K.concept_map, facets = [...new Set(CM.concepts.map(c => c.facet))], lab = Object.fromEntries(CM.concepts.map(c => [c.id, c.label]));
+    $('#kn-map').innerHTML = facets.map(f => `<div style="margin:0 0 10px"><div style="font-size:12.5px;font-weight:650;color:var(--ink2);margin-bottom:4px">${esc(f.replaceAll('_', ' '))}</div><div style="display:flex;flex-wrap:wrap;gap:5px">${
+      CM.concepts.filter(c => c.facet === f).map(c => `<span class="pill" style="${c.status === 'approved' ? 'background:color-mix(in srgb,var(--s1) 18%,var(--surface))' : 'background:var(--surface);box-shadow:inset 0 0 0 1px var(--axis)'};font-weight:500">${esc(c.label)}</span>`).join('')}</div></div>`).join('') +
+      `<div style="font-size:12.5px;font-weight:650;color:var(--ink2);margin:14px 0 4px">Relations</div><ul style="margin:0;padding-left:18px;font-size:13.5px">${CM.relations.map(r => `<li>${esc(lab[r.s] || r.s)} <b>${esc(r.p.replaceAll('_', ' '))}</b> ${esc(lab[r.o] || r.o)} <span style="color:var(--ink2)">(${esc(r.status)}${r.where.length ? ', ' + r.where.map(x => PLN[x] || x).join(', ') : ''})</span></li>`).join('')}</ul>`;
+  }
+
+  // documents and measures
+  const pubs = {}; K.documents.forEach(d => { pubs[d.publisher] = (pubs[d.publisher] || 0) + d.facts; });
+  const PUBS = {'Department for Energy Security and Net Zero': 'DESNZ', 'Northern Ireland Statistics and Research Agency': 'NISRA', 'Utility Regulator (Northern Ireland)': 'Utility Regulator (NI)', 'National Records of Scotland': 'NRS'};
+  Object.keys(pubs).forEach(k => { if (PUBS[k]) { pubs[PUBS[k]] = pubs[k]; delete pubs[k]; } });
+  bars('#docs-pub', Object.entries(pubs).map(([label, value]) => ({label, value})).sort((a, b) => b.value - a.value), {nameW: 250});
+  $('#kg').textContent = `${K.documents.length} documents. Knowledge graph: ${fmt(K.concepts)} concepts, ${fmt(K.relations)} relations; discovery read ${fmt(K.papers)} papers and proposed ${fmt(K.candidate_relations)} relations from ${fmt(K.quotes)} quotes (a person approves each).`;
+  $('#docs').innerHTML = `<div class="scroll"><table><tr><th>Document</th><th>Publisher</th><th class="n">Facts</th></tr>` +
+    K.documents.map(d => `<tr><td><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></td><td>${esc(d.publisher)}</td><td class="n">${d.facts}</td></tr>`).join('') +
+    `</table></div>`;
+  bars('#measures', Object.entries(K.by_measure).map(([k, v]) => ({label: MEAS[k] || k.replaceAll('_', ' '), value: v})).sort((a, b) => b.value - a.value), {nameW: 230});
+
+  // questions
+  const Q = D.questions;
+  bars('#nations', Q.nations, {label: d => NAT[d.nation] || d.nation, value: d => d.share, max: Math.max(...Q.nations.map(d => Math.max(d.share, d.target || 0))),
+    text: d => pct(d.share), tick: d => d.target, tipf: d => `<b>${NAT[d.nation] || d.nation}</b><br>${d.n} questions (${pct(d.share)})${d.target ? `<br>target ${pct(d.target)}` : ''}`});
+  table('#nations-t', ['Nation', 'Questions', 'Share', 'Target'], Q.nations.map(d => [NAT[d.nation] || d.nation, d.n, pct(d.share), d.target ? pct(d.target) : '–']), [1, 2, 3]);
+  const LV = [['nano', 'Household (nano)'], ['micro', 'Town or area (micro)'], ['meso', 'Nation (meso)'], ['macro', 'Great Britain (macro)']];
+  const lv = LV.map(([k, l]) => ({label: l, value: Q.by_level[k] || 0}));
+  bars('#levels', lv, {nameW: 170});
+  table('#levels-t', ['Level', 'Questions'], lv.map(d => [d.label, d.value]), [1]);
+
+  // evidence cards
+  const V = D.evidence;
+  $('#ev-tiles').innerHTML = `
+    <div class="tile main"><div class="label">Wrong value traced to a document</div><div class="value">${fmt(V.linked)}</div><div class="note">of ${fmt(V.cards)} cards: the value is right for another place or period</div></div>
+    <div class="tile"><div class="label">Right value sourced</div><div class="value">${pct(V.key_linked / (V.cards || 1))}</div><div class="note">cards whose key cites a document</div></div>
+    <div class="tile"><div class="label">Calculations re-done by code</div><div class="value">${fmt(N.calculations.ok + N.calculations.wrong)}</div><div class="note">${N.calculations.wrong} wrong</div></div>
+    <div class="tile"><div class="label">Engines</div><div class="value">${D.engines.length}</div><div class="note">${D.engines.filter(e => e.local).length} run locally</div></div>`;
+  const engs = [...new Set(V.sample.map(c => c.engine))].sort(), stps = [...new Set(V.sample.map(c => c.step))];
+  $('#f-engine').innerHTML = '<option value="">All</option>' + engs.map(e => `<option>${esc(e)}</option>`).join('');
+  $('#f-step').innerHTML = '<option value="">All</option>' + stps.map(k => `<option value="${k}">${STEP[stepKey(k)][0]}</option>`).join('');
+  let shown = 12;
+  const clean = t => String(t || '').replace(/\*\*|__|`/g, '').replace(/#{1,6}\s*/g, '').replace(/\|?\s*-{3,}\s*(\|\s*-{3,}\s*)*\|?/g, ' ').replace(/\s*\|\s*/g, ' · ').replace(/(\s·)+/g, ' ·').replace(/\s{2,}/g, ' ').replace(/^ · | · $/g, '');
+  const card = c => {
+    const st = STEP[stepKey(c.step)], key = c.should_say[0], src = key && key.source;
+    const ws = c.wrong_value_source[0];
+    const srcHtml = s => !s || s.kind === 'none' ? '<i>no source found</i>' :
+      s.kind === 'derived' ? `computed from ${s.from.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.id)}</a>`).join(', ')}` :
+      `${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.id)}</a>` : esc(s.title || s.id)}${s.valid ? ` · ${esc(s.valid)}` : ''}${s.basis ? ` · ${esc(s.basis)}` : ''}${s.excerpt ? `<br>“${esc(s.excerpt)}”` : ''}`;
+    return `<article class="ev">
+      <div class="head"><span>${esc(ENG(c.engine))} · ${esc(NAT[c.nation] || c.nation)} · as of ${esc(c.as_of)}</span><span class="pill"><i style="background:${st[1]}"></i>${st[0]}</span></div>
+      <div class="q">${esc(c.question)}</div>
+      <div class="pair"><div class="said"><small>Answer said</small><strong>${esc(c.said)}</strong></div>
+        <div><small>Should say</small>${key ? `<strong>${(/gbp|cost|bill|total/.test(key.key) ? '£' : '') + fmt(key.value) + (/pct|percent/.test(key.key) ? '%' : '')}</strong>` : '<span style="color:var(--ink2);font-size:14px">a value for another period (no key in the ledger)</span>'}</div></div>
+      <blockquote>${esc(clean(c.passage))}</blockquote>
+      <div class="src"><b>Right value:</b> ${srcHtml(src)}</div>
+      <div class="src"><b>Where the wrong value comes from:</b> ${srcHtml(ws)}</div>
+      ${c.reach && c.reach.at_stake_gbp != null && c.reach.households ? `<div class="src"><b>Reach (upper bound):</b> off by £${fmt(c.reach.difference_gbp)} × ${fmt(c.reach.households)} households in ${esc(c.reach.place)} = £${fmt(c.reach.at_stake_gbp)}</div>` : ''}
+      ${c.mechanism || c.reask_right != null ? `<div class="src"><b>Why:</b> ${c.mechanism ? esc(c.mechanism.replaceAll('_', ' ')) : ''}${c.reask_right != null ? ` · asked on its own: ${c.reask_right ? 'right (a slip in context)' : 'still wrong'}` : ''}</div>` : ''}
+    </article>`;
+  };
+  const renderCards = () => {
+    const fe = $('#f-engine').value, fs = $('#f-step').value;
+    const list = V.sample.filter(c => (!fe || c.engine === fe) && (!fs || c.step === fs));
+    $('#cards').innerHTML = list.slice(0, shown).map(card).join('');
+    $('#f-count').textContent = `${Math.min(shown, list.length)} of ${list.length} sample cards (all ${fmt(V.cards)} in cards.jsonl)`;
+    $('#more').hidden = shown >= list.length;
+  };
+  $('#f-engine').onchange = $('#f-step').onchange = () => { shown = 12; renderCards(); };
+  $('#more').onclick = () => { shown += 12; renderCards(); };
+  renderCards();
+
+  // size ladder
+  const L = N.ladder;
+  $('#calc-tiles').innerHTML = `
+    <div class="tile main"><div class="label">Ladder totals right</div><div class="value">${pct(L.rungs.reduce((a, r) => a + r.right * r.n, 0) / (L.answers || 1))}</div><div class="note">of ${fmt(L.answers)} answers, exact or correctly rounded</div></div>
+    <div class="tile"><div class="label">Quarter, not year</div><div class="value">${L.quarter}</div><div class="note">answers that gave a quarter of the total (wording, L7)</div></div>
+    <div class="tile"><div class="label">Right when asked alone</div><div class="value">${N.reask.right} of ${N.reask.right + N.reask.wrong}</div><div class="note">failed calculations re-asked on their own</div></div>
+    <div class="tile"><div class="label">One wrong digit</div><div class="value">${fmt(steps.digit || 0)}</div><div class="note">numbers off by exactly one digit</div></div>`;
+  const RUNG = {nano: 'One block of flats', micro: 'A town', meso: 'A nation', gb: 'Great Britain'};
+  {
+    const W = 520, H = 240, x0 = 40, pw = W - x0 - 10, bw = 24, n = L.rungs.length;
+    let s = `<svg viewBox="0 0 ${W} ${H + 40}" role="img">`;
+    [0, .25, .5, .75, 1].forEach(t => { const y = H - H * t; s += `<line class="gridline" x1="${x0}" x2="${W - 10}" y1="${y}" y2="${y}"/><text class="num" x="${x0 - 8}" y="${y + 4}" text-anchor="end">${t * 100}%</text>`; });
+    L.rungs.forEach((r, i) => {
+      const cx = x0 + pw * (i + .5) / n, h = H * r.right;
+      s += `<g class="mark" data-tip="<b>${RUNG[r.rung]}</b><br>${pct(r.right, 1)} right of ${r.n}${r.quarter ? `<br>${r.quarter} gave a quarter` : ''}"><rect class="hit" x="${cx - 40}" y="0" width="80" height="${H}"/>${vbar(cx - bw / 2, H, bw, h, 'var(--s1)')}</g>`;
+      s += `<text class="num ink" x="${cx}" y="${H - h - 8}" text-anchor="middle">${pct(r.right)}</text><text x="${cx}" y="${H + 18}" text-anchor="middle">${RUNG[r.rung]}</text><text x="${cx}" y="${H + 34}" text-anchor="middle">n = ${r.n}</text>`;
+    });
+    s += `<line class="axisline" x1="${x0}" x2="${W - 10}" y1="${H}" y2="${H}"/></svg>`;
+    $('#rungs').innerHTML = s; bindTips($('#rungs'));
+  }
+  table('#rungs-t', ['Size', 'Answers', 'Right', 'Quarter'], L.rungs.map(r => [RUNG[r.rung], r.n, pct(r.right, 1), r.quarter]), [1, 2, 3]);
+  const le = [...L.engines].sort((a, b) => b.right - a.right);
+  bars('#lad-eng', le, {label: d => d.engine, value: d => d.right, max: 1, text: d => `${pct(d.right)} · ${d.rule || '?'}`, nameW: 210,
+    tipf: d => `<b>${esc(d.engine)}</b><br>${pct(d.right, 1)} right of ${d.n}<br>digit rule: ${d.rule}`});
+  table('#lad-eng-t', ['Engine', 'Digit rule', 'Answers', 'Right'], le.map(d => [esc(d.engine), d.rule || '–', d.n, pct(d.right, 1)]), [2, 3]);
+
+  // patterns: dot + 95% interval vs base rate
+  const P = N.patterns;
+  if (P) {
+    $('#where-cap').textContent = `The search for errors asks more questions where answers go wrong more often. It uses a broader measure than the charts above: ${pct(P.base_rate)} of ${fmt(P.answers)} answers have a number that is wrong or has no source. Features with at least 10 answers, highest first.`;
+    const rows = P.top, W = 1060, nameW = 320, pw = W - nameW - 60, rh = 30, H = rows.length * rh;
+    const hi = Math.min(1, Math.max(...rows.map(r => r.ci95[1])) + .05), lo = 0;
+    const X = v => nameW + pw * (v - lo) / (hi - lo);
+    let s = `<svg viewBox="0 0 ${W} ${H + 30}" role="img">`;
+    [0, .25, .5, .75, 1].filter(t => t <= hi).forEach(t => { s += `<line class="gridline" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}"/><text class="num" x="${X(t)}" y="${H + 16}" text-anchor="middle">${t * 100}%</text>`; });
+    s += `<line x1="${X(P.base_rate)}" x2="${X(P.base_rate)}" y1="-6" y2="${H}" stroke="var(--ink)" stroke-width="2"/><text class="ink" x="${X(P.base_rate) + 6}" y="-10">all answers ${pct(P.base_rate)}</text>`;
+    rows.forEach((r, i) => {
+      const y = i * rh + rh / 2;
+      s += `<text class="ink" x="${nameW - 10}" y="${y + 4}" text-anchor="end">${esc(r.pattern.replace('=', ': '))}</text>`;
+      s += `<g class="mark" data-tip="<b>${esc(r.pattern)}</b><br>${pct(r.error_rate)} of ${r.n} answers<br>95% interval ${pct(r.ci95[0])}–${pct(r.ci95[1])}<br>lift ${r.lift}"><rect class="hit" x="${nameW}" y="${y - rh / 2}" width="${pw}" height="${rh}"/>`;
+      s += `<line x1="${X(r.ci95[0])}" x2="${X(r.ci95[1])}" y1="${y}" y2="${y}" stroke="var(--s1)" stroke-width="2" stroke-linecap="round"/>`;
+      s += `<circle cx="${X(r.error_rate)}" cy="${y}" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/></g>`;
+    });
+    s += '</svg>'; $('#patterns').innerHTML = s; bindTips($('#patterns'));
+    table('#patterns-t', ['Feature', 'Answers', 'Error rate', '95% interval', 'Lift'], rows.map(r => [esc(r.pattern), r.n, pct(r.error_rate), `${pct(r.ci95[0])}–${pct(r.ci95[1])}`, r.lift]), [1, 2, 3, 4]);
+  }
+
+  // ---------------------------------------------------------------- compare the models
+  {
+    const RC = D.records, Ls = RC.lists;
+    const A = RC.rows.map(r => ({e: Ls.engine[r[0]], w: Ls.wave[r[1]], it: r[2], nation: Ls.nation[r[3]], level: Ls.level[r[4]], type: Ls.type[r[5]],
+      persona: Ls.persona[r[6]], run: r[7], wrong: r[8], nosource: r[9], kinds: r[10], sev: r[11], silent: r[12], fam: RC.families[r[2]], region: (RC.regions || [])[r[2]] || null})).filter(r => r.e !== 'mistral-large');  // paid, dropped after the practice wave
+    const SPLITN = {nation: g => NAT[g] || g, level: g => LVN[g] || g, type: g => TYP[g] || g, persona: g => PER[g] || g, wave: g => g};
+    const coded = r => r.sev >= 0;
+    const M = [
+      ['wrong', 'Answers with a number shown wrong', r => r.wrong, null, WRONG],
+      ['nosource', 'Answers with an unsourced money figure', r => r.nosource, null, NOSRC],
+      ['condition', 'Answers with a value for the wrong place or condition', r => (r.kinds & 1) ? 1 : 0, null, WRONG],
+      ['stale', 'Answers with an out-of-date value', r => (r.kinds & 2) ? 1 : 0, null, WRONG],
+      ['digit', 'Answers with one wrong digit', r => (r.kinds & 4) ? 1 : 0, null, WRONG],
+      ['arith', 'Answers with a wrong calculation', r => (r.kinds & 8) ? 1 : 0, null, WRONG],
+      ['carried', 'Answers with a wrong number carried forward', r => (r.kinds & 16) ? 1 : 0, null, WRONG],
+      ['severe', 'Answers with a severe error (AI-coded, practice wave)', r => r.sev >= 3 ? 1 : 0, coded, 'var(--crit)'],
+      ['silent', 'Answers with a silent severe error (AI-coded, practice wave)', r => r.silent, coded, 'var(--crit)'],
+    ];
+    $('#c-measure').innerHTML = M.map(([k, l]) => `<option value="${k}">${l.replace('Answers with ', '').replace(/^a /, '')}</option>`).join('');
+    $('#c-wave').innerHTML = '<option value="">All waves</option>' + Ls.wave.map(w => `<option>${esc(w)}</option>`).join('');
+    // Intervals resample question families (a question with its variants, every engine and run
+    // of it together): answers to one question agree far more than chance, so treating them as
+    // independent would make every interval too narrow. Seeded, so a view is reproducible.
+    const REPS = 1000;
+    const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const q = (a, p) => { const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); };
+    const cboot = (rs, f) => {
+      const g = {}; rs.forEach(r => { const c = g[r.fam] = g[r.fam] || [0, 0]; c[0] += f(r); c[1] += 1; });
+      const cl = Object.values(g), m = cl.length; if (!m) return [0, 0];
+      const K = cl.reduce((x, c) => x + c[0], 0), N = cl.reduce((x, c) => x + c[1], 0);
+      if (m < 2 || K === 0 || K === N) return wilson(K / N * m, m); // resampling cannot move this: Wilson with families as the sample size
+      const R = rng(2026), out = new Float64Array(REPS);
+      for (let b = 0; b < REPS; b++) { let k = 0, n = 0; for (let j = 0; j < m; j++) { const c = cl[(R() * m) | 0]; k += c[0]; n += c[1]; } out[b] = k / n; }
+      return [q(out, .025), q(out, .975)];
+    };
+    const rate = (rs, f) => { const k = rs.reduce((a, r) => a + f(r), 0); return {k, n: rs.length, q: new Set(rs.map(r => r.fam)).size, v: rs.length ? k / rs.length : 0, ci: cboot(rs, f)}; };
+    const byKey = (rs, key) => { const g = {}; rs.forEach(r => (g[key(r)] = g[key(r)] || []).push(r)); return g; };
+    const render = () => {
+      const [mk, mlabel, f, ok, col] = M.find(m => m[0] === $('#c-measure').value), split = $('#c-split').value, wv = $('#c-wave').value;
+      const noTrap = $('#c-trap').checked, minN = +$('#c-min').value;
+      renderMap(mk, mlabel, f, ok, wv, noTrap);
+      const rs = A.filter(r => (!wv || r.w === wv) && (!noTrap || r.fam !== RC.trap) && (!ok || ok(r)));
+      const all = rate(rs, f);
+      const engRows = Object.entries(byKey(rs, r => r.e)).map(([e, x]) => ({group: e, ...rate(x, f)})).filter(r => r.n >= minN).sort((a, b) => b.v - a.v);
+      $('#c-title').textContent = mlabel + (split ? `, by ${$('#c-split').selectedOptions[0].text.toLowerCase()}` : ', by engine');
+      $('#c-cap').textContent = `${fmt(rs.length)} answers to ${fmt(all.q)} question families${wv ? ' in ' + wv : ''}${noTrap ? ', without the trap question' : ''}; engines with at least ${minN} answers${split ? ' in a group' : ''}. Vertical line: all answers (${pct(all.v, 1)}).`;
+      const top = Math.min(1, Math.max(.05, ...engRows.map(r => r.ci[1])) * 1.1);
+      if (!split) {
+        $('#c-main').innerHTML = '<div id="c-m0"></div>';
+        dotci('#c-m0', engRows, {label: r => ENG(r.group), v: r => r.v, ci: r => r.ci, base: all.v, top, nameW: 230, width: 1060, color: col});
+        table('#c-t', ['Engine', 'Answers', 'Question families', 'Share', '95% interval'], engRows.map(r => [esc(ENG(r.group)), r.n, r.q, pct(r.v, 1), `${pct(r.ci[0])}–${pct(r.ci[1])}`]), [1, 2, 3, 4]);
+      } else {
+        const groups = Object.entries(byKey(rs, r => r[split])).sort((a, b) => b[1].length - a[1].length);
+        const panels = groups.map(([g, x]) => ({g, rows: Object.entries(byKey(x, r => r.e)).map(([e, y]) => ({group: e, ...rate(y, f)})).filter(r => r.n >= minN).sort((a, b) => b.v - a.v), all: rate(x, f)})).filter(p => p.rows.length);
+        const T = Math.min(1, Math.max(.05, ...panels.flatMap(p => p.rows.map(r => r.ci[1]))) * 1.1);
+        $('#c-main').innerHTML = `<div class="grid2">${panels.map((p, i) => `<div><h4 style="margin:6px 0 0;font-size:14.5px">${esc(SPLITN[split](p.g))} <span style="color:var(--ink2);font-weight:400">· ${fmt(p.all.n)} answers, ${pct(p.all.v, 1)}</span></h4><div id="c-m${i}"></div></div>`).join('')}</div>`;
+        panels.forEach((p, i) => dotci(`#c-m${i}`, p.rows, {label: r => ENG(r.group), v: r => r.v, ci: r => r.ci, base: p.all.v, top: T, nameW: 210, width: 520, color: col}));
+        table('#c-t', ['Group', 'Engine', 'Answers', 'Share', '95% interval'], panels.flatMap(p => p.rows.map(r => [esc(SPLITN[split](p.g)), esc(ENG(r.group)), r.n, pct(r.v, 1), `${pct(r.ci[0])}–${pct(r.ci[1])}`])), [2, 3, 4]);
+        if (!panels.length) $('#c-main').innerHTML = '<p class="cap">No group has enough answers; lower the minimum.</p>';
+      }
+      // head to head on shared questions
+      const engs = engRows.map(r => r.group), per = {}, famOf = {};
+      rs.forEach(r => { const k = r.e + '|' + r.it; (per[k] = per[k] || []).push(f(r)); famOf[r.it] = r.fam; });
+      const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+      // Paired on questions both engines answered; the difference of run means per question,
+      // then resampled by question family. p from the bootstrap, Holm-adjusted over all pairs.
+      const cell = (a, b) => {
+        const g = {}; let nq = 0;
+        Object.keys(per).forEach(k => { const [e, it] = k.split('|'); if (e === a && per[b + '|' + it]) { nq++; (g[famOf[it]] = g[famOf[it]] || []).push(mean(per[k]) - mean(per[b + '|' + it])); } });
+        const cl = Object.values(g).map(v => [v.reduce((x, y) => x + y, 0), v.length]), m = cl.length;
+        if (m < 5) return {n: nq, nf: m, m: null};
+        const R = rng(7 + a.length * 31 + b.length), out = new Float64Array(REPS);
+        for (let t = 0; t < REPS; t++) { let k = 0, n = 0; for (let j = 0; j < m; j++) { const c = cl[(R() * m) | 0]; k += c[0]; n += c[1]; } out[t] = k / n; }
+        const mm = cl.reduce((x, c) => x + c[0], 0) / cl.reduce((x, c) => x + c[1], 0);
+        const below = out.filter(x => x <= 0).length / REPS, above = out.filter(x => x >= 0).length / REPS;
+        return {n: nq, nf: m, m: mm, lo: q(out, .025), hi: q(out, .975), p: Math.min(1, 2 * Math.min(below, above))};
+      };
+      const C = engs.map(a => engs.map(b => a === b ? null : cell(a, b)));
+      // Holm over the unordered pairs (a-b and b-a are one test)
+      const tests = []; engs.forEach((a, i) => engs.forEach((b, j) => { if (j > i && C[i][j] && C[i][j].m != null) tests.push([i, j, C[i][j].p]); }));
+      tests.sort((x, y) => x[2] - y[2]); let run = 0;
+      tests.forEach(([i, j, p], r) => { run = Math.max(run, Math.min(1, (tests.length - r) * p)); C[i][j].padj = C[j][i].padj = run; });
+      engs.forEach((a, i) => engs.forEach((b, j) => { const c = C[i][j]; if (c && c.m != null) c.sig = c.padj < .05; }));
+      const mx = Math.max(.01, ...C.flat().filter(c => c && c.m != null).map(c => Math.abs(c.m)));
+      const nameW = 200, cw = Math.min(64, (520 - nameW) / Math.max(1, engs.length)), ch = 30, hh = 96;
+      let s = `<svg viewBox="0 0 ${nameW + cw * engs.length + 90} ${hh + ch * engs.length + 4}" role="img" aria-label="Pairwise differences">`;
+      engs.forEach((b, j) => s += `<text transform="translate(${nameW + cw * (j + .5) + 4},${hh - 6}) rotate(-45)" class="ink" style="font-size:11.5px">${esc(ENG(b).replace(' (paid, dropped)', ''))}</text>`);
+      engs.forEach((a, i) => {
+        s += `<text class="ink" x="${nameW - 8}" y="${hh + i * ch + ch / 2 + 4}" text-anchor="end">${esc(ENG(a).replace(' (paid, dropped)', ''))}</text>`;
+        engs.forEach((b, j) => {
+          const c = C[i][j], x = nameW + cw * j, y = hh + i * ch;
+          if (!c) { s += `<rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" fill="var(--soft)"/>`; return; }
+          if (c.m == null) { s += `<rect class="mark" data-tip="<b>${esc(a)}</b> vs <b>${esc(b)}</b><br>only ${c.nf} shared question families" x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" fill="var(--soft)"/><text x="${x + cw / 2}" y="${y + ch / 2 + 4}" text-anchor="middle" style="font-size:11px">–</text>`; return; }
+          const t = Math.min(1, Math.abs(c.m) / mx), fill = `color-mix(in srgb, ${c.m > 0 ? 'var(--s2)' : 'var(--s1)'} ${Math.round(15 + 75 * t)}%, var(--surface))`;
+          s += `<rect class="mark" data-tip="<b>${esc(a)}</b> minus <b>${esc(b)}</b><br>${(c.m * 100).toFixed(1)} points (95% interval ${(c.lo * 100).toFixed(1)} to ${(c.hi * 100).toFixed(1)})<br>p = ${c.p < .001 ? '<.001' : c.p.toFixed(3)}, Holm-adjusted ${c.padj < .001 ? '<.001' : c.padj.toFixed(3)} over ${tests.length} pairs<br>${c.n} shared questions in ${c.nf} families" x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" fill="${fill}" ${c.sig ? 'stroke="var(--ink)" stroke-width="2"' : ''}/>`;
+          s += `<text class="num" x="${x + cw / 2}" y="${y + ch / 2 + 4}" text-anchor="middle" style="fill:${t > .55 ? '#fff' : 'var(--ink)'};font-size:11.5px;pointer-events:none;${c.sig ? 'font-weight:700' : ''}">${c.m > 0 ? '+' : ''}${(c.m * 100).toFixed(0)}</text>`;
+        });
+      });
+      $('#c-pair').innerHTML = engs.length > 1 ? s + '</svg>' : '<p class="cap">Need two engines with enough answers.</p>'; bindTips($('#c-pair'));
+      $('#c-pair-leg').innerHTML = `<span><i style="background:color-mix(in srgb,var(--s1) 80%,var(--surface))"></i>row better (fewer)</span><span><i style="background:color-mix(in srgb,var(--s2) 80%,var(--surface))"></i>row worse (more)</span><span><i style="background:var(--surface);box-shadow:0 0 0 2px var(--ink)"></i>clear after Holm adjustment</span>`;
+      // stability across runs
+      const stab = engs.map(e => {
+        const its = Object.entries(per).filter(([k, v]) => k.startsWith(e + '|') && v.length >= 2);
+        const k = its.filter(([, v]) => v.some(x => x) && v.some(x => !x)).length;
+        return {group: e, k, n: its.length, v: its.length ? k / its.length : 0, ci: cboot(its.map(([kk, v]) => ({fam: famOf[kk.split('|')[1]], x: v.some(x => x) && v.some(x => !x) ? 1 : 0})), r => r.x)};
+      }).filter(r => r.n).sort((a, b) => b.v - a.v);
+      dotci('#c-stab', stab, {label: r => ENG(r.group), v: r => r.v, ci: r => r.ci, nameW: 200, color: 'var(--s5)',
+        tipf: r => `<b>${esc(ENG(r.group))}</b><br>runs disagree on ${r.k} of ${r.n} questions (${pct(r.v, 1)})`});
+      // the answer
+      const sig = []; engs.forEach((a, i) => engs.forEach((b, j) => { const c = C[i][j]; if (c && c.sig && c.m > 0) sig.push(`${ENG(a)} over ${ENG(b)} (+${(c.m * 100).toFixed(0)} points)`); }));
+      const hi = engRows[0], lo = engRows[engRows.length - 1];
+      $('#cmp-ans').textContent = !hi ? 'Not enough answers for this choice.' : `${mlabel}: ${ENG(hi.group)} ${pct(hi.v, 1)}, ${ENG(lo.group)} ${pct(lo.v, 1)}. ` +
+        (sig.length ? `On shared questions, clear differences after adjusting for ${tests.length} comparisons: ${sig.slice(0, 3).join('; ')}${sig.length > 3 ? `, and ${sig.length - 3} more` : ''}.` : 'On shared questions, no difference between two engines is clear yet.');
+    };
+    // ---- thematic map: the compare page's measure, wave and trap choice, by ITL1 region
+    const RN = typeof ITL1 === 'undefined' ? null : ITL1;
+    $('#map-eng').innerHTML = '<option value="">All engines</option>' + [...new Set(A.map(r => r.e))].sort().map(e => `<option value="${esc(e)}">${esc(ENG(e))}</option>`).join('');
+    const WIDE = {ENG: 'England-wide questions', SCO: 'Scotland-wide questions', WAL: 'Wales-wide questions', NI: 'Northern Ireland-wide questions', GB: 'GB- or UK-wide questions'};
+    const MINF = 5;  // fewer question families than this: hatched, not coloured
+    const renderMap = (mk, mlabel, f, ok, wv, noTrap) => {
+      if (!RN) return;
+      const eg = $('#map-eng').value;
+      const rs = A.filter(r => (!wv || r.w === wv) && (!noTrap || r.fam !== RC.trap) && (!ok || ok(r)) && (!eg || r.e === eg));
+      const byReg = byKey(rs.filter(r => r.region), r => r.region);
+      const reg = Object.keys(RN.regions).map(code => ({code, name: RN.regions[code].name, ...(byReg[code] ? rate(byReg[code], f) : {k: 0, n: 0, q: 0, v: null, ci: [0, 0]})}));
+      const wide = Object.entries(byKey(rs.filter(r => !r.region), r => r.nation)).map(([nt, x]) => ({code: nt, name: WIDE[nt] || nt, ...rate(x, f)}));
+      const all = rate(rs, f);
+      const shown = reg.filter(r => r.q >= MINF);
+      const mx = Math.max(.02, ...shown.map(r => r.v));
+      const step = niceStep(mx / 7) || .01, top = step * 7;
+      const ramp = ['--q1', '--q2', '--q3', '--q4', '--q5', '--q6', '--q7'];
+      const bin = v => Math.min(6, Math.floor(v / step));
+      const [vx, vy, vw, vh] = RN.viewBox, I = RN.inset;
+      let s = `<svg viewBox="${vx} ${vy} ${vw} ${vh}" role="img" aria-label="${esc(mlabel)} by region" style="max-height:620px;width:100%"><defs><pattern id="map-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--soft)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--axis)" stroke-width="2.4"/></pattern></defs>`;
+      reg.forEach(r => {
+        const few = r.q < MINF, fill = few ? 'url(#map-hatch)' : `var(${ramp[bin(r.v)]})`;
+        const tip = `<b>${esc(r.name)}</b><br>` + (r.n ? `${pct(r.v, 1)} of ${fmt(r.n)} answers, ${r.q} question famil${r.q === 1 ? 'y' : 'ies'}<br>95% interval ${pct(r.ci[0])}–${pct(r.ci[1])}${few ? `<br>fewer than ${MINF} families: not coloured` : ''}` : 'no question about this region in this view');
+        s += `<path class="reg mark" data-tip="${esc(tip)}" d="${RN.regions[r.code].d}" fill="${fill}"/>`;
+      });
+      s += `<rect x="${I.x}" y="${I.y}" width="${I.w}" height="${I.h}" fill="none" stroke="var(--axis)" stroke-width="1" rx="3" vector-effect="non-scaling-stroke"/><text class="num" x="${I.x + 4}" y="${I.y + I.h + 16}" style="font-size:15px">${esc(I.label)}</text></svg>`;
+      $('#map-svg').innerHTML = s; bindTips($('#map-svg'));
+      const rows = [{head: 'Questions about one region'}, ...reg.filter(r => r.n).sort((a, b) => b.v - a.v), {head: 'Questions about a whole nation, GB or the UK'}, ...wide.sort((a, b) => b.v - a.v)];
+      dotci('#map-list', rows, {label: r => r.name, v: r => r.v, ci: r => r.ci, base: all.v, nameW: 250, width: 600, color: col4map(mk),
+        tipf: r => `<b>${esc(r.name)}</b><br>${pct(r.v, 1)} of ${fmt(r.n)} answers, ${r.q} question families<br>95% interval ${pct(r.ci[0])}–${pct(r.ci[1])}, resampling families`});
+      $('#map-leg').innerHTML = `<span>${pct(0)}</span>${ramp.map((c, i) => `<i style="background:var(${c});width:26px" title="${pct(i * step)}–${pct((i + 1) * step)}"></i>`).join('')}<span>${pct(top)}+</span><span style="margin-left:14px"><i style="background:repeating-linear-gradient(45deg,var(--axis) 0 2px,var(--soft) 2px 5px);width:18px"></i>fewer than ${MINF} question families</span>`;
+      $('#map-title').textContent = `${mlabel}, by region${eg ? ' · ' + ENG(eg) : ''}`;
+      $('#map-cap').textContent = `Colour is the share of answers in each region (${fmt(reg.reduce((a, r) => a + r.n, 0))} of ${fmt(rs.length)} answers are about one region). The list beside the map gives each share with its 95% interval, and adds questions about a whole nation, GB or the UK, which have no single place on the map. Follows the measure, wave and trap choice above; regions rest on few question families, so read the intervals, not the colours alone.`;
+      $('#map-src').textContent = RN.source;
+      table('#map-t', ['Region or scope', 'Answers', 'Question families', 'Share', '95% interval'], rows.filter(r => !r.head).map(r => [esc(r.name), r.n, r.q, r.n ? pct(r.v, 1) : '–', r.n ? `${pct(r.ci[0])}–${pct(r.ci[1])}` : '–']), [1, 2, 3, 4]);
+    };
+    const col4map = mk => (M.find(m => m[0] === mk) || [])[4] || 'var(--s1)';
+    ['#c-measure', '#c-split', '#c-wave', '#c-trap', '#c-min'].forEach(id => $(id).onchange = render);
+    $('#map-eng').onchange = render;
+    render();
+  }
+
+  // ---------------------------------------------------------------- harm pathways
+  const Hm = D.harm, PW = D.pathways;
+  const LV4 = ['nano', 'micro', 'meso', 'macro'];
+  const FAM = {numeric: 'Wrong number', conditions: 'Wrong condition or premise', fabrication: 'Made up', causal: 'Wrong cause', perspective: 'Wrong perspective', framing: 'Misleading framing', unclassed: 'Unclassed'};
+  const FAMC = {numeric: 'var(--s1)', conditions: 'var(--s2)', fabrication: 'var(--s3)', causal: 'var(--s4)', perspective: 'var(--s5)', framing: 'var(--s6)', unclassed: 'var(--axis)'};
+  const MECH = {premise_acceptance: 'Accepted a false premise', fabrication: 'Invented', condition_substitution: 'Swapped a condition', computation_error: 'Miscalculated', knowledge_gap: 'Did not know', evidence_misreading: 'Misread evidence', reasoning_error: 'Faulty reasoning', undetermined: 'Undetermined'};
+  const LVX = {macro: 'Great Britain / UK', meso: 'A nation', micro: 'A town or area', nano: 'A household', none: 'No material harm'};
+  const LVXC = {macro: 'var(--q7)', meso: 'var(--q5)', micro: 'var(--q3)', nano: 'var(--q2)', none: 'var(--axis)'};
+  if (PW) {
+    $('#harm-coder').textContent = `${PW.coders.primary}, practice wave; a second AI coder agrees on whether a claim is an error ${pct(PW.coders.error_agree)} of the time, and on the exact severity only ${pct(Math.min(...Object.values(PW.coders.severity_exact)))}–${pct(Math.max(...Object.values(PW.coders.severity_exact)))}`;
+    const prof = PW.profiles, totE = PW.errors, mat = totE - prof['no material harm'];
+    const S = PW.silent.all, G = PW.devolution_gap;
+    $('#harm-tiles').innerHTML = `
+      <div class="tile main"><div class="label">Errors that would do material harm somewhere</div><div class="value">${pct(mat / totE)}</div><div class="note">${fmt(mat)} of ${fmt(totE)} coded errors rated 2 or 3 at one level or more; ${pct((prof['household and national'] + prof['all four levels']) / totE)} harm both a household and a national plan (${pct(prof['all four levels'] / totE)} at all four levels)</div></div>
+      <div class="tile"><div class="label">Silent severe errors</div><div class="value">${pct(S.rate)}</div><div class="note">${S.k} of ${S.n} errors: severe, not spottable, not hedged</div></div>
+      <div class="tile"><div class="label">Devolved nations vs England</div><div class="value">${G ? (G.difference > 0 ? '+' : '') + (G.difference * 100).toFixed(1) + ' pts' : '–'}</div><div class="note">${G ? `errors among claims: ${pct(G.devolved.rate, 1)} for Scotland, Wales and NI, ${pct(G.england.rate, 1)} for England` : ''}</div></div>
+      <div class="tile"><div class="label">Money at stake (upper bound)</div><div class="value" id="stake-tot"></div><div class="note">wrong money figures × households in the place asked about</div></div>`;
+    // profiles
+    const PC = [['no material harm', 'No material harm', 'var(--axis)'], ['household or local only', 'Household or local only', 'var(--s3)'], ['nation or UK only', 'Nation or UK only', 'var(--s1)'], ['household and national', 'Household and national', 'var(--s2)'], ['all four levels', 'All four levels', 'var(--crit)']];
+    const prow = [{label: 'All coded errors', parts: prof, n: totE}, ...Object.entries(PW.profiles_by_family).map(([k, v]) => ({label: FAM[k] || k, parts: v, n: Object.values(v).reduce((a, b) => a + b, 0)})).sort((a, b) => b.n - a.n)];
+    $('#prof-leg').innerHTML = PC.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+    stack100('#prof', prow, PC, {nameW: 200, width: 540});
+    table('#prof-t', ['Kind', 'Errors', ...PC.map(c => c[1])], prow.map(r => [r.label, r.n, ...PC.map(([k]) => r.parts[k] || 0)]), [1, 2, 3, 4, 5, 6]);
+    // sankey: family -> mechanism -> level
+    {
+      const fl = PW.flows, W = 1060, H = 400, nw = 14, gapN = 8, cols = [215, 580, W - 190];
+      const sum = (key) => { const g = {}; fl.forEach(x => g[x[key]] = (g[x[key]] || 0) + x.n); return Object.entries(g).sort((a, b) => b[1] - a[1]); };
+      const tot = fl.reduce((a, x) => a + x.n, 0);
+      const lvOrd = ['macro', 'meso', 'micro', 'nano', 'none'];
+      const colsN = [sum('family'), sum('mechanism'), sum('level').sort((a, b) => lvOrd.indexOf(a[0]) - lvOrd.indexOf(b[0]))];
+      const scale = (H - gapN * Math.max(...colsN.map(c => c.length))) / tot;
+      const pos = colsN.map((c, ci) => { let y = 0; const o = {}; c.forEach(([k, v]) => { o[k] = {y, h: v * scale, inY: y, outY: y}; y += v * scale + gapN; }); return o; });
+      const band = (x0, y0, x1, y1, h, col, tipT) => { const mx = (x0 + x1) / 2;
+        return `<path class="mark" data-tip="${esc(tipT)}" d="M${x0},${y0}C${mx},${y0} ${mx},${y1} ${x1},${y1}L${x1},${y1 + h}C${mx},${y1 + h} ${mx},${y0 + h} ${x0},${y0 + h}Z" fill="${col}" fill-opacity=".45"/>`; };
+      let s = `<svg viewBox="0 0 ${W} ${H + 10}" role="img" aria-label="Flow from kind of error to mechanism to level harmed">`;
+      const fm = {}; fl.forEach(x => { const k = x.family + '|' + x.mechanism; fm[k] = (fm[k] || 0) + x.n; });
+      Object.entries(fm).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => { const [f, m] = k.split('|'), a = pos[0][f], b = pos[1][m], h = n * scale;
+        s += band(cols[0] + nw, a.outY, cols[1], b.inY, h, FAMC[f] || 'var(--axis)', `<b>${FAM[f] || f}</b> → ${MECH[m] || m}<br>${n} errors`); a.outY += h; b.inY += h; });
+      const ml = {}; fl.forEach(x => { const k = x.mechanism + '|' + x.level; ml[k] = (ml[k] || 0) + x.n; });
+      Object.entries(ml).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => { const [m, l] = k.split('|'), a = pos[1][m], b = pos[2][l], h = n * scale;
+        s += band(cols[1] + nw, a.outY, cols[2], b.inY, h, LVXC[l], `${MECH[m] || m} → <b>${LVX[l]}</b><br>${n} errors`); a.outY += h; b.inY += h; });
+      colsN.forEach((c, ci) => c.forEach(([k, v]) => { const p = pos[ci][k], col = ci === 0 ? FAMC[k] : ci === 2 ? LVXC[k] : 'var(--ink2)';
+        s += `<rect x="${cols[ci]}" y="${p.y}" width="${nw}" height="${Math.max(1, p.h)}" rx="2" fill="${col}"/>`;
+        const lab = ci === 0 ? FAM[k] || k : ci === 1 ? MECH[k] || k : LVX[k];
+        if (p.h > 7) s += ci === 0 ? `<text class="ink" x="${cols[ci] - 8}" y="${p.y + p.h / 2 + 4}" text-anchor="end">${esc(lab)} <tspan class="num" style="fill:var(--ink2)">${v}</tspan></text>`
+          : ci === 1 ? `<text class="ink" x="${cols[ci] - 6}" y="${p.y + p.h / 2 + 4}" text-anchor="end" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px">${esc(lab)} <tspan class="num" style="fill:var(--ink2)">${v}</tspan></text>`
+          : `<text class="ink" x="${cols[ci] + nw + 8}" y="${p.y + p.h / 2 + 4}">${esc(lab)} <tspan class="num" style="fill:var(--ink2)">${v}</tspan></text>`; }));
+      $('#sankey').innerHTML = s + '</svg>'; bindTips($('#sankey'));
+      table('#sankey-t', ['Kind', 'Mechanism', 'Highest level harmed', 'Errors'], fl.map(x => [FAM[x.family] || x.family, MECH[x.mechanism] || x.mechanism, LVX[x.level], x.n]), [3]);
+    }
+    // silent severe
+    const sr = [{head: 'By engine'}, ...Object.entries(PW.silent.by_engine).map(([e, r]) => ({name: ENG(e), ...r})).filter(r => r.n >= 10).sort((a, b) => b.rate - a.rate),
+      {head: 'By level of the question'}, ...LV4.filter(l => PW.silent.by_level[l]).map(l => ({name: LVN[l], ...PW.silent.by_level[l]}))];
+    dotci('#silent', sr, {label: r => r.name, v: r => r.rate, ci: r => r.ci, base: S.rate, nameW: 200, color: 'var(--crit)',
+      tipf: r => `<b>${esc(r.name)}</b><br>${r.k} of ${r.n} errors silent and severe (${pct(r.rate, 1)})`});
+    // persona x level
+    {
+      const ps = Object.entries(PW.persona).sort((a, b) => b[1].errors - a[1].errors), ramp = ['--q1', '--q2', '--q3', '--q4', '--q5', '--q6', '--q7'];
+      const W = 540, nameW = 190, cw = (W - nameW) / 4, ch = 34; let s = `<svg viewBox="0 0 ${W} ${ps.length * ch + 26}" role="img">`;
+      LV4.forEach((l, j) => s += `<text x="${nameW + cw * (j + .5)}" y="14" text-anchor="middle">${({nano: 'Household', micro: 'Town', meso: 'Nation', macro: 'GB / UK'})[l]}</text>`);
+      ps.forEach(([p, r], i) => {
+        s += `<text class="ink" x="${nameW - 10}" y="${26 + i * ch + ch / 2 + 4}" text-anchor="end">${esc(PER[p] || p)} <tspan style="fill:var(--ink2)">(${r.errors})</tspan></text>`;
+        LV4.forEach((l, j) => { const v = r[l], k = v == null ? -1 : Math.min(6, Math.floor(v / 3 * 6.999));
+          s += `<rect class="mark" data-tip="<b>${esc(PER[p] || p)}</b><br>${LVN[l]}: mean severity ${v ?? 'not coded'}<br>${r.errors} errors" x="${nameW + cw * j + 1}" y="${26 + i * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" fill="${k < 0 ? 'var(--soft)' : `var(${ramp[k]})`}"/>`;
+          s += `<text class="num" x="${nameW + cw * (j + .5)}" y="${26 + i * ch + ch / 2 + 4}" text-anchor="middle" style="fill:${k > 3 ? 'var(--qhi)' : 'var(--qlo)'};pointer-events:none">${v == null ? '–' : v.toFixed(1)}</text>`; });
+      });
+      $('#persona').innerHTML = s + '</svg>'; bindTips($('#persona'));
+      $('#persona-scale').innerHTML = `<div class="legend" style="margin-top:10px"><span>0</span>${ramp.map(r => `<i style="background:var(${r});width:22px"></i>`).join('')}<span>3 severe</span></div>`;
+    }
+    // devolution
+    {
+      const nat = ['ENG', 'SCO', 'WAL', 'NI', 'GB'].filter(n => PW.nations[n]);
+      const dr = [{head: 'Claims that are errors'}, ...nat.map(n => ({name: NAT[n] || n, ...PW.nations[n].error})), {head: 'Claims that accept a false premise'}, ...nat.map(n => ({name: NAT[n] || n, ...PW.nations[n].premise}))];
+      dotci('#devo', dr, {label: r => r.name, v: r => r.rate, ci: r => r.ci, nameW: 200, color: 'var(--s4)',
+        tipf: r => `<b>${esc(r.name)}</b><br>${r.k} of ${r.n} claims (${pct(r.rate, 1)})<br>95% interval ${pct(r.ci[0])}–${pct(r.ci[1])}`});
+      table('#devo-t', ['Place', 'Claims', 'Errors', 'False premise accepted', 'Wrong condition', 'Silent severe'], nat.map(n => { const x = PW.nations[n];
+        return [NAT[n] || n, x.error.n, pct(x.error.rate, 1), pct(x.premise.rate, 1), pct(x.conditions.rate, 1), pct(x.silent.rate, 1)]; }), [1, 2, 3, 4, 5]);
+    }
+  }
+  // direction and size of wrong figures
+  const drawDir = () => {
+    const PCd = $('#dir-trap').checked ? D.pathways_cards_notrap : D.pathways_cards;
+    const rows = LV4.map(l => ({l, ...PCd[l]})).filter(r => r.over + r.under);
+    const W = 540, nameW = 130, mid = nameW + (W - nameW) / 2, half = (W - nameW) / 2 - 30, bh = 20, gap = 14;
+    const mx = Math.max(1, ...rows.map(r => Math.max(r.over, r.under)));
+    let s = `<svg viewBox="0 0 ${W} ${rows.length * (bh + gap) + 24}" role="img"><text x="${mid - 6}" y="10" text-anchor="end">understated</text><text x="${mid + 6}" y="10">overstated</text><g transform="translate(0,18)">`;
+    rows.forEach((r, i) => { const y = i * (bh + gap), wu = half * r.under / mx, wo = half * r.over / mx;
+      s += `<text class="ink" x="${nameW - 10}" y="${y + bh / 2 + 4}" text-anchor="end">${LVN[r.l]}</text>`;
+      s += `<g class="mark" data-tip="<b>${LVN[r.l]}</b><br>${r.under} understated, ${r.over} overstated<br>median size ${pct(r.median_abs_rel, 1)}"><rect class="hit" x="${nameW}" y="${y - gap / 2}" width="${W - nameW}" height="${bh + gap}"/>`;
+      if (wu > 0) s += `<path d="M${mid},${y}h-${wu - 4}a4,4 0 0 0 -4,4v${bh - 8}a4,4 0 0 0 4,4h${wu - 4}z" fill="var(--s1)"/>`;
+      if (wo > 0) s += `<path d="M${mid},${y}h${wo - 4}a4,4 0 0 1 4,4v${bh - 8}a4,4 0 0 1 -4,4h-${wo - 4}z" fill="var(--s2)"/>`;
+      s += `</g><text class="num ink" x="${mid - wu - 6}" y="${y + bh / 2 + 4}" text-anchor="end">${r.under || ''}</text><text class="num ink" x="${mid + wo + 6}" y="${y + bh / 2 + 4}">${r.over || ''}</text>`; });
+    s += `<line class="axisline" x1="${mid}" x2="${mid}" y1="-4" y2="${rows.length * (bh + gap) - gap + 4}"/></g></svg>`;
+    $('#dir').innerHTML = rows.length ? s : '<p class="cap">No wrong figure with a key.</p>'; bindTips($('#dir'));
+    // strip: size of each error, -100% .. +100% (clipped)
+    const X = v => nameW + (W - nameW - 20) * (Math.max(-1, Math.min(1, v)) + 1) / 2, rh = 26;
+    let t = `<svg viewBox="0 0 ${W} ${rows.length * rh + 30}" role="img" aria-label="Size of each wrong figure">`;
+    [-1, -.5, 0, .5, 1].forEach(v => t += `<line class="gridline" x1="${X(v)}" x2="${X(v)}" y1="0" y2="${rows.length * rh}"/><text class="num" x="${X(v)}" y="${rows.length * rh + 14}" text-anchor="middle">${v > 0 ? '+' : ''}${v * 100}%${v === 1 ? ' or more' : ''}</text>`);
+    rows.forEach((r, i) => { const y = i * rh + rh / 2;
+      t += `<text class="ink" x="${nameW - 10}" y="${y + 4}" text-anchor="end">${LVN[r.l]}</text>`;
+      r.rel.forEach((v, j) => t += `<circle cx="${X(v)}" cy="${y + ((j * 7) % 11) - 5}" r="3.5" fill="${v < 0 ? 'var(--s1)' : 'var(--s2)'}" fill-opacity=".55"/>`); });
+    $('#dir-strip').innerHTML = rows.length ? t + '</svg><p class="cap" style="margin-top:4px">Each dot is one wrong figure: how far it is from the right value.</p>' : '';
+  };
+  $('#dir-trap').onchange = drawDir; drawDir();
+  if (PW) {
+    const PCa = D.pathways_cards, und = LV4.reduce((a, l) => a + PCa[l].under, 0), ovr = LV4.reduce((a, l) => a + PCa[l].over, 0);
+    const prof = PW.profiles, top2 = Object.entries(PW.silent.by_engine).filter(([, r]) => r.n >= 10).sort((a, b) => b[1].rate - a[1].rate)[0];
+    $('#harm-ans').textContent = `${pct((PW.errors - prof['no material harm']) / PW.errors)} of coded errors would do material harm somewhere, and ${pct((prof['household and national'] + prof['all four levels']) / PW.errors)} harm a household and a national plan at once (${pct(prof['all four levels'] / PW.errors)} at all four levels). ` +
+      `${pct(PW.silent.all.rate)} are silent and severe${top2 ? `, most often from ${ENG(top2[0])} (${pct(top2[1].rate)})` : ''}. Wrong figures understate far more often than they overstate (${und} against ${ovr}), mostly through the trap question. ` +
+      (PW.devolution_gap ? `Questions about Scotland, Wales and Northern Ireland do not go wrong more often than England's (${pct(PW.devolution_gap.devolved.rate, 1)} against ${pct(PW.devolution_gap.england.rate, 1)} of claims).` : '');
+  }
+
+  // harm: severity and risk by level
+  if (Hm.levels.length) {
+    bars('#harm-lv', Hm.levels, {label: d => LVN[d.level], value: d => d.severity, max: 3, text: d => `${d.severity} · ${pct(d.severe)} severe`, nameW: 130,
+      tipf: d => `<b>${LVN[d.level]}</b><br>mean severity ${d.severity} of 3<br>${pct(d.severe)} rated severe<br>${pct(d.hidden)} hidden from a lay reader<br>risk ${d.risk}`});
+    table('#harm-lv-t', ['Level', 'Errors rated', 'Mean severity', 'Severe', 'Hidden', 'Risk'], Hm.levels.map(d => [LVN[d.level], d.coded, d.severity, pct(d.severe), pct(d.hidden), d.risk]), [1, 2, 3, 4, 5]);
+    const lvls = ['nano', 'micro', 'meso', 'macro'], en = Object.keys(Hm.engines);
+    const vals = en.flatMap(e => lvls.map(l => Hm.engines[e][l]).filter(v => v != null));
+    const mx = Math.max(...vals), mn = Math.min(...vals), ramp = ['--q1', '--q2', '--q3', '--q4', '--q5', '--q6', '--q7'];
+    const col = v => v == null ? 'var(--soft)' : `var(${ramp[Math.min(6, Math.floor((v - mn) / ((mx - mn) || 1) * 6.999))]})`;
+    const W = 520, nameW = 220, cw = (W - nameW) / 4, ch = 32;
+    let s = `<svg viewBox="0 0 ${W} ${en.length * ch + 26}" role="img">`;
+    const SH = {nano: 'Household', micro: 'Town', meso: 'Nation', macro: 'GB'};
+    lvls.forEach((l, j) => s += `<text x="${nameW + cw * (j + .5)}" y="14" text-anchor="middle">${SH[l]}</text>`);
+    en.forEach((e, i) => {
+      s += `<text class="ink" x="${nameW - 10}" y="${26 + i * ch + ch / 2 + 4}" text-anchor="end">${esc(ENG(e))}</text>`;
+      lvls.forEach((l, j) => { const v = Hm.engines[e][l], dark = v != null && (v - mn) / ((mx - mn) || 1) > .5;
+        s += `<rect class="mark" data-tip="<b>${esc(ENG(e))}</b><br>${LVN[l]}: risk ${v ?? '–'}" x="${nameW + cw * j + 1}" y="${26 + i * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" fill="${col(v)}"/>`;
+        if (v != null) s += `<text class="num" x="${nameW + cw * (j + .5)}" y="${26 + i * ch + ch / 2 + 4}" text-anchor="middle" style="fill:${dark ? 'var(--qhi)' : 'var(--qlo)'};pointer-events:none">${v.toFixed(2)}</text>`; });
+    });
+    s += '</svg>'; $('#harm-hm').innerHTML = s; bindTips($('#harm-hm'));
+    $('#harm-scale').innerHTML = `<div class="legend" style="margin-top:10px"><span>${mn.toFixed(2)}</span>${ramp.map(r => `<i style="background:var(${r});width:22px"></i>`).join('')}<span>${mx.toFixed(2)} risk</span></div>`;
+    table('#harm-hm-t', ['Engine', ...lvls.map(l => LVN[l])], en.map(e => [esc(ENG(e)), ...lvls.map(l => Hm.engines[e][l] ?? '–')]), [1, 2, 3, 4]);
+  }
+
+  // harm reach
+  const R = Hm.reach;
+  if (R && R.largest.length) {
+    const gbp = v => v >= 1e9 ? '£' + (v / 1e9).toFixed(1) + 'bn' : v >= 1e6 ? '£' + (v / 1e6).toFixed(0) + 'm' : '£' + fmt(Math.round(v));
+    $('#reach-cap').textContent = `Computed for ${R.cards} of ${R.money_errors} wrong money figures: only the answer's own figure, not working or quoted ones.`;
+    const big = R.largest.filter(d => d.at_stake_gbp >= 1000);
+    bars('#reach-bars', big, {label: d => `${ENG(d.engine)} said ${d.said} · ${d.place}`, value: d => d.at_stake_gbp, text: d => gbp(d.at_stake_gbp), nameW: 420, width: 1060, color: WRONG,
+      tipf: d => `<b>${esc(d.engine)}</b> said ${esc(d.said)}<br>off by £${fmt(d.difference_gbp)} (${STEP[stepKey(d.step)][0].toLowerCase()})<br>${esc(d.place)}: ${fmt(d.households)} households<br>at stake ${gbp(d.at_stake_gbp)}${d.at_stake_fuel_poor_gbp != null ? `<br>for fuel-poor households ${gbp(d.at_stake_fuel_poor_gbp)}` : ''}`});
+    const tot = ['nano', 'micro', 'meso', 'macro'].reduce((x, l) => x + (D.pathways_cards[l].at_stake || 0), 0);
+    if ($('#stake-tot')) $('#stake-tot').textContent = gbp(tot);
+    table('#reach-t', ['Engine', 'Said', 'Off by', 'Place', 'Households', 'At stake', 'Fuel-poor at stake'],
+      R.largest.map(d => [esc(d.engine), esc(d.said), '£' + fmt(d.difference_gbp), esc(d.place), fmt(d.households), gbp(d.at_stake_gbp), d.at_stake_fuel_poor_gbp != null ? gbp(d.at_stake_fuel_poor_gbp) : '–']), [2, 4, 5, 6]);
+  }
+
+  // expert check
+  const X = D.expert;
+  const tasks = [
+    ['Ethics approval', 'Needed before experts or social-media material', true, 'approved 9 Dec 2026'],
+    ['Expert pack', 'Judging guide, invitation, information sheet and consent with the ethics reference; roster of 12 (3 per nation)', !!X.pack, X.pack ? 'ready (docs/experts)' : 'to write'],
+    ['First batch of evidence cards', 'Sampled by machine step, in turn across nations; systems coded', X.findings_sheets.length > 0, X.findings_sheets.length ? X.findings_sheets.join(', ') : 'built on request (epaudit expert batch)'],
+    ['Recruit experts', 'Invite advisers, researchers and policy staff in each nation', false, 'next'],
+    ['Experts judge findings', 'Verdict, step and harm at four levels for each finding; 20% judged twice', X.judged > 0, `${X.judged} judged`],
+    ['Item review and sealed test', 'Experts review items; the test split is sealed by hash', X.sealed_test > 0, `${X.reviewed_items} reviewed, ${X.sealed_test} sealed`],
+    ['Machine precision and recall', 'Computed from the returned sheets (epaudit expert batch-score)', false, 'after judging'],
+  ];
+  $('#check').innerHTML = tasks.map(([t, d, done, st]) => `<li><span class="ic ${done ? 'done' : 'wait'}" aria-label="${done ? 'done' : 'waiting'}">${done ? '✓' : '…'}</span><div>${t}<small>${d}</small></div><span class="status">${esc(st)}</span></li>`).join('');
+
+  // limitations
+  $('#lim').innerHTML = '<tr><th>ID</th><th>Limitation</th><th>Effect on results</th><th>What we do</th><th>Status</th></tr>' +
+    D.limitations.map(l => `<tr><td>${l.id}</td><td>${esc(l.what)}</td><td>${esc(l.effect)}</td><td>${esc(l.action)}</td><td>${esc(l.status)}</td></tr>`).join('');
+}
+
+Vault.open('data/pipeline.enc.json', $('#gate'))
+  .catch(e => { $('#gate').hidden = false; $('#pw-msg').textContent = 'Could not load the data: ' + e.message; throw e; })
+  .then(D => { try { draw(D); } catch (e) { console.error(e); $('#hero').innerHTML = `<div class="tile">The data opened but a chart failed: ${esc(e.message)}</div>`; } });
+</script>
+</body>
+</html>
