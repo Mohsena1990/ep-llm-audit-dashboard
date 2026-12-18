@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EP Audit Review Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/app.css">
+<style>
+/* VOICE work: a calm, fast annotation desk for coders and experts
+   IDEA a screener's card: one question at a time, the decision under the thumb, the rule always in view
+   PICTURE the focus card itself: large question text, three decision keys, progress through the term
+   COLOUR white ground, ink #10223a, sky #4fb3e8 bar on top, blue #1f6fb2 for on-topic, orange #ff7a1a for the current item and people's marks
+   TYPE Outfit 600 for titles and figures, Inter for text
+   LAYOUT laptop: queue | focus card | rule and stats; 720px: queue becomes a picker, stats below; phone: one column, keys in a sticky bar */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eef7);--mut:light-dark(#5a6d82,#93a7bd);--rule:light-dark(#dfe6ee,#21374e);--soft:light-dark(#f3f7fb,#102238);--card:light-dark(#ffffff,#0f1f34);--sky:light-dark(#4fb3e8,#17476b);--yes:light-dark(#1f6fb2,#5cb8ec);--no:light-dark(#6b7a8a,#8c9db0);--uns:light-dark(#9a6b00,#e3b341);--acc:#ff7a1a;--top:light-dark(#10223a,#081120)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3,.big{font-family:Outfit,Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.bar{background:var(--top);color:#e6eef7;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px max(2vw,16px);border-bottom:4px solid var(--sky)}
+.bar h1{font-size:20px;margin:0;color:#fff}
+.seg{display:flex;background:rgba(255,255,255,.08);border-radius:8px;padding:3px}
+.seg button{border:0;background:none;color:#c6d4e3;padding:8px 14px;border-radius:6px;min-height:40px;font-weight:500}
+.seg button[aria-pressed=true]{background:#fff;color:#10223a}
+.seg button span{font-size:13px;opacity:.75;margin-left:6px}
+.me{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:14px}
+.me button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:16px;padding:5px 12px;min-height:36px}
+.dot{width:9px;height:9px;border-radius:50%;background:#7c8b9b;display:inline-block;margin-right:6px}
+.dot.ok{background:#3fcf8e}.dot.busy{background:var(--acc)}.dot.err{background:#ff5a5a}
+.app{flex:1;display:grid;grid-template-columns:minmax(15em,280px) minmax(0,1fr) minmax(16em,320px);min-height:0}
+.queue,.side{overflow:auto;border-right:1px solid var(--rule);background:var(--soft)}
+.side{border-right:0;border-left:1px solid var(--rule);padding:20px}
+.qhead{padding:16px 16px 8px;position:sticky;top:0;background:var(--soft);z-index:1}
+.qhead h2{font-size:15px;margin:0 0 8px;color:var(--mut);font-family:Inter,sans-serif;font-weight:600;letter-spacing:0}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{border:1px solid var(--rule);background:var(--card);border-radius:14px;padding:4px 10px;font-size:13px;min-height:32px}
+.filters button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.qlist{list-style:none;margin:0;padding:4px 8px 16px}
+.qlist li button{width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:9px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center}
+.qlist li button:hover{background:var(--card)}
+.qlist li button[aria-current=true]{background:var(--card);box-shadow:inset 3px 0 0 var(--acc)}
+.qn{font-weight:500;font-size:14.5px;overflow-wrap:anywhere}
+.qc{font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.qp{grid-column:1/-1;height:4px;background:var(--rule);border-radius:2px;overflow:hidden}
+.qp i{display:block;height:100%;background:var(--yes)}
+.qv{font-size:12px;font-weight:600;white-space:nowrap}
+.qv.pass{color:var(--yes)}.qv.fail{color:var(--acc)}
+.main{overflow:auto;padding:clamp(16px,2.6vw,36px)}
+.picker{display:none;margin-bottom:12px}
+.picker select{width:100%;min-height:44px;padding:8px;border:1px solid var(--rule);border-radius:8px;background:var(--card)}
+.prog{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mut);margin-bottom:10px;flex-wrap:wrap}
+.track{flex:1;min-width:120px;height:6px;background:var(--rule);border-radius:3px;overflow:hidden;display:flex}
+.track i{height:100%}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:clamp(18px,3vw,32px);max-width:820px;box-shadow:0 1px 2px rgba(16,34,58,.06)}
+.term{display:inline-block;font-size:13px;font-weight:600;background:var(--soft);border:1px solid var(--rule);border-radius:12px;padding:2px 10px;margin-bottom:12px}
+.q{font-size:clamp(18px,2vw,21px);line-height:1.5;margin:0 0 14px}
+.q mark{background:color-mix(in srgb,var(--acc) 22%,transparent);color:inherit;border-radius:3px;padding:0 2px}
+.meta{font-size:13.5px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 14px}
+.meta a{color:var(--yes)}
+.claim{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px;font-weight:600}
+.claim .c{background:var(--soft);border:1px solid var(--rule);border-radius:8px;padding:6px 10px}
+.claim .p{color:var(--mut);font-weight:500;font-size:14px}
+blockquote{margin:0 0 14px;padding:12px 16px;border-left:4px solid var(--acc);background:var(--soft);border-radius:0 8px 8px 0;font-size:18px;line-height:1.5}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:22px}
+.keys button{min-height:58px;border-radius:10px;border:2px solid var(--rule);background:var(--card);font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:center;gap:10px}
+.keys kbd{font:600 12px Inter,sans-serif;border:1px solid currentColor;border-radius:4px;padding:1px 6px;opacity:.7}
+.keys .y:hover,.keys .y[aria-pressed=true]{border-color:var(--yes)}
+.keys .y[aria-pressed=true]{background:var(--yes);color:#fff}
+.keys .n:hover,.keys .n[aria-pressed=true]{border-color:var(--no)}
+.keys .n[aria-pressed=true]{background:var(--no);color:#fff}
+.keys .u:hover,.keys .u[aria-pressed=true]{border-color:var(--uns)}
+.keys .u[aria-pressed=true]{background:var(--uns);color:#fff}
+.flags{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:14px}
+.flags label{display:flex;gap:6px;align-items:center;min-height:32px}
+.flags input{width:18px;height:18px}
+.rule{margin:14px 0 0;padding:10px 14px;border-left:4px solid var(--blue);background:var(--soft);font-size:14px;color:var(--mut)}
+.rule b{color:var(--ink)}
+.reveal{margin-top:16px;padding:12px 14px;border-radius:8px;background:var(--soft);font-size:14.5px}
+.reveal b{font-weight:600}
+.agree{color:var(--yes)}.disagree{color:var(--acc)}
+.note{margin-top:14px}
+.note textarea{width:100%;min-height:44px;border:1px solid var(--rule);border-radius:8px;padding:10px;background:var(--card);font-size:16px;resize:vertical}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:16px;max-width:820px;flex-wrap:wrap}
+.nav button{min-height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:8px;background:var(--card)}
+.toast{min-height:24px;font-size:14px;color:var(--mut);margin-top:10px;max-width:820px}
+.toast button{border:0;background:none;color:var(--yes);font-weight:600;text-decoration:underline;padding:0 4px}
+.side h3{font-size:16px;margin:0 0 8px}
+.side section{margin-bottom:24px}
+.side p{margin:0 0 8px;font-size:14.5px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat .big{font-size:28px;display:block}
+.stat small{font-size:12.5px;color:var(--mut);display:block;line-height:1.3}
+.meter{position:relative;height:14px;background:var(--rule);border-radius:7px;margin:8px 0 4px}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--yes)}
+.meter b{position:absolute;top:-4px;bottom:-4px;left:50%;border-left:2px dashed var(--ink)}
+.meter u{position:absolute;top:1px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--acc);border:2px solid var(--card)}
+.legend{font-size:12.5px;color:var(--mut)}
+.sc{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:14px}
+.sc kbd{font:600 12px Inter,sans-serif;border:1px solid var(--rule);border-radius:4px;padding:1px 7px;background:var(--card);text-align:center}
+.switch{display:flex;gap:10px;align-items:center;font-size:14.5px;min-height:40px}
+.switch input{width:20px;height:20px}
+.side button.wide{width:100%;min-height:44px;border:1px solid var(--rule);border-radius:8px;background:var(--card);font-weight:500}
+.empty{max-width:640px;padding:40px 0}
+.empty h2{font-size:28px;margin:0 0 10px}
+.onb{position:fixed;inset:0;background:color-mix(in srgb,var(--top) 55%,transparent);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.onb form{background:var(--card);border-radius:14px;padding:28px;max-width:520px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.onb h2{font-size:26px;margin:0 0 8px}
+.onb p{font-size:15px;margin:0 0 12px}
+.onb label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+.onb input[type=text]{width:100%;min-height:46px;border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:16px;background:var(--bg)}
+.onb .go{margin-top:18px;width:100%;min-height:48px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;font-size:16px}
+.onb small{display:block;color:var(--mut);font-size:13px;margin-top:6px}
+[hidden]{display:none!important}
+@media(max-width:1100px){.app{grid-template-columns:minmax(14em,240px) minmax(0,1fr)}.side{grid-column:1/-1;border-left:0;border-top:1px solid var(--rule)}}
+@media(max-width:760px){html,body{height:auto}.app{display:block}.queue{display:none}.picker{display:block}.main{padding:16px}.keys{position:sticky;bottom:0;background:var(--card);padding:10px 0;margin-top:16px}.keys button{min-height:52px;font-size:15px}.keys kbd{display:none}.me{margin-left:0}.bar{gap:8px 12px}}
+@media(prefers-reduced-motion:no-preference){.card.in{animation:in .18s ease-out}@keyframes in{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <form id="pw-form">
+    <h1>EP audit dashboards</h1>
+    <p>Private to the project team. Enter the password the project lead shared with you.</p>
+    <label for="pw" class="legend">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button type="submit">Open</button>
+    <p id="pw-msg" role="status"></p>
+  </form>
+</div>
+<header class="bar">
+  <h1><a href="index.html" style="color:#fff;text-decoration:none">EP audit</a> · Review desk</h1>
+  <a href="pipeline.html" style="color:#c6d4e3;font-size:15px;font-weight:500">Pipeline</a>
+  <div class="seg" role="group" aria-label="Task">
+    <button id="t-precision" aria-pressed="true">Precision test<span id="n-precision"></span></button>
+    <button id="t-relations" aria-pressed="false">Relation check<span id="n-relations"></span></button>
+  </div>
+  <div class="me"><span id="status"><span class="dot"></span>Connecting</span><button id="who" aria-label="Change labeller code">Labeller: —</button></div>
+</header>
+
+<div class="app">
+  <nav class="queue" aria-label="Queue">
+    <div class="qhead">
+      <h2 id="qtitle">Search terms</h2>
+      <div class="filters" role="group" aria-label="Filter">
+        <button data-f="all" aria-pressed="true">All</button>
+        <button data-f="todo" aria-pressed="false">To do</button>
+        <button data-f="disagree" aria-pressed="false">Differs from model</button>
+      </div>
+    </div>
+    <ul class="qlist" id="qlist"></ul>
+  </nav>
+
+  <main class="main" id="main">
+    <div class="picker"><label class="legend" for="pick">Group</label><select id="pick"></select></div>
+    <div class="prog"><span id="where"></span><div class="track" id="track"></div><span id="overall"></span></div>
+    <article class="card" id="card" aria-live="polite"></article>
+    <div class="nav">
+      <button id="prev">← Previous</button>
+      <button id="next">Next unlabelled →</button>
+    </div>
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <aside class="side">
+    <section>
+      <h3 id="ruleh">Inclusion rule</h3>
+      <p id="rule"></p>
+    </section>
+    <section id="gstats">
+      <h3 id="gname">This term</h3>
+      <div class="meter" id="meter"></div>
+      <p class="legend">Blue: model's on-topic share. Orange dot: yours. Dashed: 50% pass line.</p>
+      <p id="verdict"></p>
+    </section>
+    <section>
+      <h3>Agreement</h3>
+      <div class="stats" id="stats"></div>
+    </section>
+    <section>
+      <h3>Settings</h3>
+      <label class="switch"><input type="checkbox" id="blind" checked> Hide the model's label until I answer</label>
+      <label class="switch"><input type="checkbox" id="auto" checked> Move on after each answer</label>
+    </section>
+    <section>
+      <h3>Keys</h3>
+      <div class="sc"><kbd>Y</kbd><span>Yes / on-topic / supported</span><kbd>N</kbd><span>No</span><kbd>U</kbd><span>Unsure</span><kbd>J K</kbd><span>Next, previous</span><kbd>Z</kbd><span>Undo last answer</span></div>
+    </section>
+    <section>
+      <button class="wide" id="copy">Download my labels (CSV)</button>
+      <p class="legend" id="copied">Labels save to the project's Google Sheet as you go, and stay in this browser if you are offline. The CSV is a personal copy.</p>
+    </section>
+  </aside>
+</div>
+
+<div class="onb" id="onb" hidden>
+  <form id="onbf">
+    <h2>Welcome to the review desk</h2>
+    <p>You will mark sampled Parliament questions as on- or off-topic, and later check whether quoted passages support proposed relations. Your answers decide; a local model's suggestion is hidden until you answer.</p>
+    <label for="code">Your labeller code</label>
+    <input type="text" id="code" maxlength="12" autocomplete="off" placeholder="e.g. L1 or E03" required pattern="[A-Za-z0-9_\-]{1,12}">
+    <small>Initials or a role code. Never your email. Letters, digits, - and _.</small>
+    <button class="go" type="submit">Start labelling</button>
+  </form>
+</div>
+
+<script src="assets/vault.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
+const pct = x => Math.round(x * 100) + '%';
+const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+
+let D = null, task = store.get('ep-task', 'precision'), filter = 'all', group = null, ix = 0, last = null;
+let S = store.get('ep-state', {code: '', labels: {}, notes: {}, rel: {}});
+let blind = store.get('ep-blind', true), auto = store.get('ep-auto', true);
+let others = {}, saving = false, outbox = store.get('ep-outbox', []);
+$('#blind').checked = blind; $('#auto').checked = auto;
+
+const keyP = h => h.term + '|' + h.id;
+const lab = id => D.labels[id] || String(id).replace(/_/g, ' ');
+
+function kappa(a, b) {
+  const n = a.length; if (n < 2) return null;
+  let ag = 0, ya = 0, yb = 0;
+  for (let i = 0; i < n; i++) { ag += a[i] === b[i]; ya += a[i] === 'yes'; yb += b[i] === 'yes'; }
+  const po = ag / n, pe = (ya / n) * (yb / n) + (1 - ya / n) * (1 - yb / n);
+  return pe === 1 ? null : (po - pe) / (1 - pe);
+}
+
+// ---- groups: terms for precision, documents for relations ----
+function groups() {
+  const by = new Map();
+  if (task === 'precision') {
+    for (const h of D.precision) { if (!by.has(h.term)) by.set(h.term, {name: h.term, sub: `${h.hits} hits`, rows: []}); by.get(h.term).rows.push(h); }
+  } else {
+    for (const r of D.relations) { if (!by.has(r.doc)) by.set(r.doc, {name: r.title, id: r.doc, sub: r.doc, rows: []}); by.get(r.doc).rows.push(r); }
+  }
+  return [...by.values()];
+}
+const ans = r => task === 'precision' ? S.labels[keyP(r)] : S.rel[r.key]?.v;
+const modelSays = r => task === 'precision' ? r.llm : null;
+const gid = g => g.id || g.name;
+function visible(rows) {
+  if (filter === 'todo') return rows.filter(r => !ans(r));
+  if (filter === 'disagree') return rows.filter(r => ans(r) && modelSays(r) && ans(r) !== 'unsure' && ans(r) !== modelSays(r));
+  return rows;
+}
+function curGroup() { const gs = groups(); return gs.find(g => gid(g) === group) || gs[0]; }
+
+function renderQueue() {
+  const gs = groups();
+  $('#qtitle').textContent = task === 'precision' ? `Search terms (${gs.length})` : `Documents (${gs.length})`;
+  $('#qlist').innerHTML = gs.map(g => {
+    const done = g.rows.filter(ans).length, yes = g.rows.filter(r => ans(r) === 'yes').length;
+    const decided = g.rows.filter(r => ans(r) === 'yes' || ans(r) === 'no').length;
+    const v = task === 'precision' && decided === g.rows.length ? (yes / g.rows.length >= .5 ? '<span class="qv pass">passes</span>' : '<span class="qv fail">fails</span>') : `<span class="qc">${done}/${g.rows.length}</span>`;
+    return `<li><button data-g="${esc(gid(g))}" aria-current="${gid(g) === gid(curGroup())}"><span class="qn">${esc(g.name)}</span>${v}<span class="qc" style="grid-column:1/-1">${esc(g.sub)}</span><span class="qp"><i style="width:${(done / g.rows.length * 100).toFixed(0)}%"></i></span></button></li>`;
+  }).join('');
+  $('#pick').innerHTML = gs.map(g => `<option value="${esc(gid(g))}" ${gid(g) === gid(curGroup()) ? 'selected' : ''}>${esc(g.name)} (${g.rows.filter(ans).length}/${g.rows.length})</option>`).join('');
+}
+
+function highlight(text, term) {
+  const t = esc(text); if (!term) return t;
+  const re = new RegExp('(' + term.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+') + ')', 'gi');
+  return t.replace(re, '<mark>$1</mark>');
+}
+
+function renderCard() {
+  const g = curGroup(), card = $('#card');
+  if (!g) {
+    card.innerHTML = task === 'relations'
+      ? '<div class="empty"><h2>No relations to check yet</h2><p>Step 3 is reading the 256 library papers. Each candidate relation will appear here with its quote, checked word for word against the paper, for you to confirm or reject.</p></div>'
+      : '<div class="empty"><h2>Nothing to label</h2></div>';
+    $('#where').textContent = ''; $('#track').innerHTML = ''; return;
+  }
+  const rows = visible(g.rows);
+  if (!rows.length) { card.innerHTML = `<div class="empty"><h2>${filter === 'todo' ? 'All done in this group' : 'No items match this filter'}</h2><p>Pick another ${task === 'precision' ? 'term' : 'document'} on the left, or show all items.</p></div>`; return; }
+  ix = Math.max(0, Math.min(ix, rows.length - 1));
+  const r = rows[ix], a = ans(r) || '';
+  $('#where').textContent = `${ix + 1} of ${rows.length}${filter !== 'all' ? ' (filtered)' : ''} in “${g.name.length > 40 ? g.name.slice(0, 40) + '…' : g.name}”`;
+  $('#track').innerHTML = g.rows.map(x => { const v = ans(x); return `<i style="flex:1;background:${x === r ? 'var(--acc)' : v === 'yes' ? 'var(--yes)' : v === 'no' ? 'var(--no)' : v === 'unsure' ? 'var(--uns)' : 'transparent'};margin-right:1px"></i>`; }).join('');
+  let body;
+  if (task === 'precision') {
+    const x = D.texts[r.id] || {}, u = safeUrl(x.u);
+    const shown = !blind || a;
+    const m = r.llm ? (a && a !== 'unsure' ? (a === r.llm ? '<span class="agree">You agree.</span>' : '<span class="disagree">You differ; your label counts.</span>') : '') : '';
+    body = `<span class="term">${esc(r.term)}</span>
+      <p class="q">${highlight(x.t || '(text missing)', r.term)}</p>
+      <div class="meta"><span>${esc(r.id)}</span>${x.n ? `<span>${esc(x.n)}</span>` : ''}${u ? `<a href="${esc(u)}">Open on parliament.uk</a>` : ''}</div>
+      <p class="rule"><b>On-topic</b> = about UK household energy costs, fuel poverty, energy support schemes for households, or home energy efficiency. <b>Off-topic</b> = only about businesses, industry, transport, the energy system or something else.</p>
+      <div class="keys" role="group" aria-label="Is this question on-topic?">
+        <button class="y" data-v="yes" aria-pressed="${a === 'yes'}">On-topic <kbd>Y</kbd></button>
+        <button class="n" data-v="no" aria-pressed="${a === 'no'}">Off-topic <kbd>N</kbd></button>
+        <button class="u" data-v="unsure" aria-pressed="${a === 'unsure'}">Unsure <kbd>U</kbd></button></div>
+      ${shown && r.llm ? `<div class="reveal"><b>Model (${esc((D.model || '').split('@')[0])}): ${esc(r.llm === 'yes' ? 'on-topic' : 'off-topic')}.</b> ${m}<br>${esc(r.why)}</div>` : r.llm ? '<div class="reveal">The model\'s label shows after you answer.</div>' : ''}`;
+  } else {
+    const f = S.rel[r.key]?.f || {};
+    const sign = r.p === 'drives' && r.sign !== 'none' ? ` (${r.sign === '+' ? 'increases' : 'reduces'})` : '';
+    body = `<span class="term">${esc(r.where)} · ${esc(r.doc)}</span>
+      <div class="claim"><span class="c">${esc(lab(r.s))}</span><span class="p">${esc(r.p.replace(/_/g, ' '))}${esc(sign)}${r.direct ? '' : ', indirect'}</span><span class="c">${esc(lab(r.o))}</span></div>
+      <blockquote>${esc(r.quote)}</blockquote>
+      <div class="meta"><span>${esc(r.title)}</span><span>${esc(D.predicates[r.p] || '')}</span></div>
+      <div class="keys" role="group" aria-label="Does the quote support this relation?">
+        <button class="y" data-v="yes" aria-pressed="${a === 'yes'}">Supported <kbd>Y</kbd></button>
+        <button class="n" data-v="no" aria-pressed="${a === 'no'}">Not supported <kbd>N</kbd></button>
+        <button class="u" data-v="unsure" aria-pressed="${a === 'unsure'}">Unsure <kbd>U</kbd></button></div>
+      <div class="flags"><label><input type="checkbox" data-flag="direction" ${f.direction ? 'checked' : ''}> Direction is wrong</label><label><input type="checkbox" data-flag="indirect" ${f.indirect ? 'checked' : ''}> Should be indirect</label><label><input type="checkbox" data-flag="concept" ${f.concept ? 'checked' : ''}> Wrong concept</label></div>`;
+  }
+  const nk = task === 'precision' ? keyP(r) : r.key;
+  card.innerHTML = body + `<div class="note"><label class="legend" for="note">Note (optional)</label><textarea id="note" rows="1" placeholder="Why, if it was a hard call">${esc(S.notes[nk] || '')}</textarea></div>`;
+  card.classList.remove('in'); void card.offsetWidth; card.classList.add('in');
+}
+
+function renderSide() {
+  const g = curGroup();
+  $('#ruleh').textContent = task === 'precision' ? 'Inclusion rule' : 'What to check';
+  $('#rule').textContent = task === 'precision' ? D.rule : 'Supported only if the quote itself states the relation, in this direction, between these two concepts. Background knowledge does not count. Flag a wrong direction, a mediated (indirect) effect or a wrong concept.';
+  $('#gstats').hidden = task !== 'precision' || !g;
+  if (task === 'precision' && g) {
+    const n = g.rows.length, my = g.rows.filter(r => ans(r) === 'yes' || ans(r) === 'no'), myYes = my.filter(r => ans(r) === 'yes').length;
+    const m = g.rows.filter(r => r.llm === 'yes').length / n;
+    $('#gname').textContent = `“${g.name}”`;
+    $('#meter').innerHTML = `<i style="width:${(m * 100).toFixed(1)}%"></i><b></b>${my.length ? `<u style="left:${(myYes / my.length * 100).toFixed(1)}%"></u>` : ''}`;
+    $('#verdict').textContent = my.length === n ? `You: ${myYes} of ${n} on-topic. The term ${myYes / n >= .5 ? 'passes' : 'fails'} the precision test.` : `Model: ${pct(m)} on-topic. You have decided ${my.length} of ${n}.`;
+  }
+  const all = task === 'precision' ? D.precision : D.relations;
+  const mine = all.filter(r => ans(r) === 'yes' || ans(r) === 'no');
+  const km = task === 'precision' ? kappa(mine.map(r => r.llm), mine.map(ans)) : null;
+  const other = Object.values(others).find(o => o.code !== S.code);
+  let kp = null;
+  if (other) {
+    const get = r => task === 'precision' ? other.labels?.[keyP(r)] : other.rel?.[r.key]?.v;
+    const both = all.filter(r => ['yes', 'no'].includes(ans(r)) && ['yes', 'no'].includes(get(r)));
+    kp = kappa(both.map(ans), both.map(get));
+  }
+  const st = [[`${all.filter(ans).length}/${all.length}`, 'items you have answered']];
+  if (task === 'precision') st.push([km == null ? '–' : km.toFixed(2), 'kappa, you vs model']);
+  st.push([kp == null ? '–' : kp.toFixed(2), other ? `kappa, you vs ${esc(other.code || 'second labeller')}` : 'second labeller not started']);
+  st.push([String(Object.keys(others).length), 'labellers on this page']);
+  $('#stats').innerHTML = st.map(([b, s]) => `<div class="stat"><span class="big">${esc(b)}</span><small>${s}</small></div>`).join('');
+  $('#n-precision').textContent = `${D.precision.filter(r => S.labels[keyP(r)]).length}/${D.precision.length}`;
+  $('#n-relations').textContent = D.relations.length ? `${D.relations.filter(r => S.rel[r.key]?.v).length}/${D.relations.length}` : 'soon';
+  $('#overall').textContent = `${pct(all.length ? all.filter(ans).length / all.length : 0)} overall`;
+  $('#who').textContent = `Labeller: ${S.code || '—'}`;
+}
+
+function render() { renderQueue(); renderCard(); renderSide(); for (const t of ['precision', 'relations']) $('#t-' + t).setAttribute('aria-pressed', t === task); }
+
+// ---- answering ----
+function current() { const g = curGroup(); if (!g) return null; const rows = visible(g.rows); return rows[Math.max(0, Math.min(ix, rows.length - 1))]; }
+function answer(v) {
+  const r = current(); if (!r) return;
+  const k = task === 'precision' ? keyP(r) : r.key, prev = ans(r);
+  last = {task, k, prev};
+  if (task === 'precision') S.labels[k] = v; else S.rel[k] = {...(S.rel[k] || {}), v};
+  queue(task, k);
+  $('#toast').innerHTML = `Marked ${esc(v === 'yes' ? (task === 'precision' ? 'on-topic' : 'supported') : v === 'no' ? (task === 'precision' ? 'off-topic' : 'not supported') : 'unsure')}. <button id="undo">Undo</button>`;
+  persist();
+  const revealing = blind && !prev && task === 'precision';
+  if (auto && !revealing) advance(); else if (auto && revealing) { render(); setTimeout(() => { if (current() === r) advance(); }, 900); } else render();
+}
+function advance() {
+  const g = curGroup(), rows = visible(g.rows);
+  if (filter === 'todo') { ix = Math.min(ix, rows.length - 1); render(); return; }
+  const nxt = rows.findIndex((r, i) => i > ix && !ans(r));
+  ix = nxt >= 0 ? nxt : Math.min(ix + 1, rows.length - 1); render();
+}
+function undo() {
+  if (!last) return;
+  const box = last.task === 'precision' ? S.labels : S.rel;
+  if (last.task === 'precision') { if (last.prev) box[last.k] = last.prev; else delete box[last.k]; }
+  else { if (last.prev) box[last.k] = {...box[last.k], v: last.prev}; else if (box[last.k]) delete box[last.k].v; }
+  queue(last.task, last.k); last = null; $('#toast').textContent = 'Undone.'; persist(); render();
+}
+
+function persist() { store.set('ep-state', S); }
+function queue(t, k) {
+  const v = t === 'precision' ? S.labels[k] : S.rel[k]?.v;
+  const f = t === 'relations' ? Object.entries(S.rel[k]?.f || {}).filter(([, on]) => on).map(([n]) => n).join(';') : '';
+  outbox = outbox.filter(r => !(r.task === t && r.key === k));
+  outbox.push({task: t, key: k, value: v || '', flags: f, note: S.notes[k] || '', at: new Date().toISOString()});
+  store.set('ep-outbox', outbox); persist(); clearTimeout(queue.t); queue.t = setTimeout(flush, 1200);
+}
+function status(cls, text) { $('#status').innerHTML = `<span class="dot ${cls}"></span>${esc(text)}`; }
+async function flush() {
+  const sh = D && D.sheet;
+  if (!sh) { status('', 'Saved in this browser (no sheet set up)'); return; }
+  if (!S.code) { status('', 'Set a labeller code to save'); return; }
+  if (saving || !outbox.length) return;
+  let ok = false;
+  saving = true; const batch = outbox.slice(0, 40); status('busy', `Saving ${batch.length}`);
+  try {
+    const res = await fetch(sh.url, {method: 'POST', body: JSON.stringify({token: sh.token, labeller: S.code, rows: batch})});
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error || 'refused');
+    const sent = new Set(batch.map(r => r.task + '|' + r.key + '|' + r.at));
+    outbox = outbox.filter(r => !sent.has(r.task + '|' + r.key + '|' + r.at)); store.set('ep-outbox', outbox);
+    ok = true;
+    status('ok', outbox.length ? `Saved; ${outbox.length} waiting` : 'Saved to the project sheet');
+  } catch (e) { status('err', `Offline: ${outbox.length} kept in this browser`); }
+  saving = false;
+  if (outbox.length) setTimeout(flush, ok ? 300 : 8000);
+}
+// Warn before the tab closes while answers are still waiting to reach the sheet.
+window.addEventListener('beforeunload', e => { if (outbox.length && D && D.sheet) { e.preventDefault(); e.returnValue = ''; } });
+async function pull() {
+  const sh = D && D.sheet; if (!sh) { status('', 'Saved in this browser (no sheet set up)'); return; }
+  try {
+    const res = await fetch(`${sh.url}?token=${encodeURIComponent(sh.token)}`);
+    const out = await res.json(); others = {};
+    const skip = new Set(sh.ignore || []);
+    for (const r of out.rows || []) {
+      if (skip.has(r.labeller) && r.labeller !== S.code) continue;
+      const o = others[r.labeller] ||= {code: r.labeller, labels: {}, rel: {}};
+      if (r.task === 'precision') { if (r.value) o.labels[r.key] = r.value; }
+      else if (r.value) o.rel[r.key] = {v: r.value, f: Object.fromEntries(String(r.flags || '').split(';').filter(Boolean).map(x => [x, true]))};
+      if (r.labeller === S.code && r.note && !S.notes[r.key]) S.notes[r.key] = r.note;
+    }
+    const mine = others[S.code];
+    if (mine) { S.labels = {...mine.labels, ...S.labels}; S.rel = {...mine.rel, ...S.rel}; persist(); }
+    status('ok', outbox.length ? `${outbox.length} waiting to save` : 'Connected to the project sheet');
+    render(); flush();
+  } catch (e) { status('err', 'Sheet not reachable; saving in this browser'); }
+}
+
+// ---- events ----
+$('#card').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) answer(b.dataset.v); });
+$('#card').addEventListener('change', e => {
+  const r = current(); if (!r) return;
+  if (e.target.dataset.flag) { const s = S.rel[r.key] ||= {}; s.f = {...(s.f || {}), [e.target.dataset.flag]: e.target.checked}; if (s.v) queue('relations', r.key); else persist(); }
+  if (e.target.id === 'note') { const k = task === 'precision' ? keyP(r) : r.key; const v = e.target.value.trim(); if (v) S.notes[k] = v; else delete S.notes[k]; if (ans(r)) queue(task, k); else persist(); }
+});
+$('#toast').addEventListener('click', e => { if (e.target.id === 'undo') undo(); });
+$('#qlist').addEventListener('click', e => { const b = e.target.closest('button[data-g]'); if (b) { group = b.dataset.g; ix = 0; render(); } });
+$('#pick').addEventListener('change', e => { group = e.target.value; ix = 0; render(); });
+document.querySelectorAll('.filters button').forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; ix = 0; document.querySelectorAll('.filters button').forEach(x => x.setAttribute('aria-pressed', x === b)); render(); }));
+for (const t of ['precision', 'relations']) $('#t-' + t).addEventListener('click', () => { task = t; group = null; ix = 0; store.set('ep-task', t); render(); });
+$('#prev').addEventListener('click', () => { ix = Math.max(0, ix - 1); render(); });
+$('#next').addEventListener('click', () => advance());
+$('#blind').addEventListener('change', e => { blind = e.target.checked; store.set('ep-blind', blind); render(); });
+$('#auto').addEventListener('change', e => { auto = e.target.checked; store.set('ep-auto', auto); });
+$('#who').addEventListener('click', () => { $('#code').value = S.code; $('#onb').hidden = false; $('#code').focus(); });
+$('#onbf').addEventListener('submit', e => { e.preventDefault(); const v = $('#code').value.trim(); if (!v) return; S.code = v; $('#onb').hidden = true; persist(); pull(); });
+document.addEventListener('keydown', e => {
+  if (!D || !$('#onb').hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'y') answer('yes'); else if (k === 'n') answer('no'); else if (k === 'u') answer('unsure');
+  else if (k === 'j' || e.key === 'ArrowRight') { ix++; render(); }
+  else if (k === 'k' || e.key === 'ArrowLeft') { ix = Math.max(0, ix - 1); render(); }
+  else if (k === 'z') undo(); else return;
+  e.preventDefault();
+});
+$('#copy').addEventListener('click', async () => {
+  const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+  let lines;
+  if (task === 'precision') lines = ['term,frame_id,on_topic,labeller,note', ...D.precision.filter(h => S.labels[keyP(h)]).map(h => [h.term, h.id, S.labels[keyP(h)], S.code, S.notes[keyP(h)]].map(q).join(','))];
+  else lines = ['doc,subject,predicate,object,verdict,direction_wrong,should_be_indirect,wrong_concept,labeller,note,quote', ...D.relations.filter(r => S.rel[r.key]?.v).map(r => { const s = S.rel[r.key], f = s.f || {}; return [r.doc, r.s, r.p, r.o, s.v, f.direction ? 'yes' : '', f.indirect ? 'yes' : '', f.concept ? 'yes' : '', S.code, S.notes[r.key], r.quote].map(q).join(','); })];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], {type: 'text/csv'}));
+  a.download = `labels_${task}_${S.code || 'me'}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  $('#copied').textContent = `${lines.length - 1} labels downloaded.`;
+});
+
+Vault.open('data/review.enc.json', $('#gate')).then(d => {
+  D = d; if (task === 'relations' && !D.relations.length) task = 'precision';
+  render(); if (!S.code) $('#onb').hidden = false; else pull();
+  setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 120000);
+}).catch(() => { $('#card').innerHTML = '<div class="empty"><h2>Could not load the review data</h2><p>Reload the page. If it keeps failing, ask the project lead.</p></div>'; });
+}
+</script>
+</body>
+</html>
